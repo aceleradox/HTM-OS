@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>htmOS - Sistema Operacional Web</title>
+    <!-- Tailwind CSS for modern utility styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --menu-height: 30px;
+            --dock-height: 75px;
+            --window-radius: 12px;
+            --accent: #3b82f6;
+            --glass-bg: rgba(255, 255, 255, 0.75);
+            --dock-bg: rgba(25, 25, 35, 0.65);
+            --text-dark: #1e293b;
+            --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.4);
+            --shadow-md: 0 10px 25px rgba(0, 0, 0, 0.25);
+            --traffic-red: #ff5f57;
+            --traffic-yellow: #febc2e;
+            --traffic-green: #28c840;
+        }
+
+        * {
+            margin: 0; padding: 0; box-sizing: border-box;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden; width: 100vw; height: 100vh; background: #000; cursor: default;
+        }
+
+        /* Boot Screen */
+        #bootScreen {
+            position: fixed; inset: 0; background: #0b0f19; z-index: 10000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.6s ease;
+        }
+        #bootScreen.hidden { opacity: 0; pointer-events: none; }
+        .boot-logo { width: 90px; height: 90px; margin-bottom: 25px; animation: bootPulse 2s infinite ease-in-out; }
+        @keyframes bootPulse { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.08); opacity: 1; } }
+        
+        /* Desktop */
+        #desktop {
+            position: fixed; inset: 0;
+            background-size: cover;
+            background-position: center;
+            z-index: 1; overflow: hidden;
+            transition: background-image 0.5s ease;
+        }
+
+        /* Menu Bar */
+        #menuBar {
+            position: fixed; top: 0; left: 0; right: 0; height: var(--menu-height);
+            background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            border-bottom: 1px solid rgba(255,255,255,0.4);
+            z-index: 9000; display: flex; align-items: center; padding: 0 12px; font-size: 13px; color: #1e293b;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.05);
+        }
+        .menu-item { padding: 3px 10px; cursor: pointer; border-radius: 4px; transition: background 0.15s; position: relative; font-weight: 500; }
+        .menu-item:hover { background: rgba(0,0,0,0.08); }
+        .menu-logo { font-size: 16px; padding: 2px 8px; margin-right: 4px; cursor: pointer; }
+        .menu-right { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 12px; font-weight: 500; }
+
+        /* Dropdown Menu */
+        .dropdown {
+            position: absolute; top: 100%; left: 0; background: rgba(255,255,255,0.92); backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px); border: 1px solid rgba(0,0,0,0.12); border-radius: 8px;
+            box-shadow: var(--shadow-md); padding: 6px 0; min-width: 210px; display: none; z-index: 9500;
+        }
+        .dropdown.show { display: block; animation: dropIn 0.15s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes dropIn { from { opacity: 0; transform: translateY(-6px) scale(0.98);} to { opacity: 1; transform: translateY(0) scale(1);} }
+        .dropdown-item { padding: 6px 14px; cursor: pointer; font-size: 13px; color: #1e293b; display: flex; align-items: center; gap: 10px; font-weight: 500; }
+        .dropdown-item:hover { background: var(--accent); color: #fff; }
+        .dropdown-divider { height: 1px; background: rgba(0,0,0,0.08); margin: 5px 0; }
+
+        /* Desktop Icons */
+        #desktopIcons {
+            position: absolute; top: calc(var(--menu-height) + 15px); left: 20px; bottom: calc(var(--dock-height) + 25px);
+            display: flex; flex-direction: column; flex-wrap: wrap; gap: 16px; align-content: flex-start; z-index: 100;
+        }
+        .desktop-icon {
+            width: 86px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            cursor: pointer; border-radius: 10px; padding: 6px; transition: all 0.15s ease; gap: 6px;
+        }
+        .desktop-icon:hover { background: rgba(255,255,255,0.22); backdrop-filter: blur(8px); }
+        .desktop-icon.selected { background: rgba(59, 130, 246, 0.35); border: 1px solid rgba(255,255,255,0.5); }
+        .icon-visual {
+            width: 52px; height: 52px; display: flex; align-items: center; justify-content: justify; justify-content: center; font-size: 30px;
+            border-radius: 12px; background: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.35);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); backdrop-filter: blur(10px);
+        }
+        .icon-label {
+            font-size: 11px; color: #ffffff; text-shadow: 0 1px 3px rgba(0,0,0,0.8); font-weight: 600;
+            max-width: 80px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        /* Dock */
+        #dock {
+            position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+            background: var(--dock-bg); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+            border: 1px solid rgba(255,255,255,0.25); border-radius: 22px; padding: 8px 12px;
+            display: flex; align-items: flex-end; gap: 8px; z-index: 8000; box-shadow: var(--shadow-lg);
+        }
+        .dock-icon {
+            width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; font-size: 28px; position: relative; transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1), background 0.15s;
+            background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18);
+        }
+        .dock-icon:hover { background: rgba(255,255,255,0.25); }
+        .dock-icon .tooltip {
+            position: absolute; bottom: 115%; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.88);
+            color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; white-space: nowrap;
+            pointer-events: none; opacity: 0; transition: opacity 0.15s; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .dock-icon:hover .tooltip { opacity: 1; }
+        .running-dot { position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; background: #fff; border-radius: 50%; box-shadow: 0 0 4px #fff; }
+        .dock-separator { width: 1px; height: 42px; background: rgba(255,255,255,0.25); margin: 0 4px; align-self: center; }
+
+        /* Window System */
+        #windowsContainer {
+            position: fixed; inset: var(--menu-height) 0 calc(var(--dock-height) + 18px) 0; z-index: 500; pointer-events: none;
+        }
+        .window {
+            position: absolute; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+            border-radius: var(--window-radius); box-shadow: var(--shadow-lg); pointer-events: auto;
+            display: flex; flex-direction: column; overflow: hidden; min-width: 340px; min-height: 220px;
+            border: 1px solid rgba(255,255,255,0.5); animation: windowOpen 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes windowOpen { from { opacity: 0; transform: scale(0.95) translateY(10px);} to { opacity: 1; transform: scale(1) translateY(0);} }
+        .window.maximized { top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; }
+        .window-titlebar {
+            display: flex; align-items: center; padding: 8px 14px; background: rgba(240, 243, 248, 0.85);
+            border-bottom: 1px solid rgba(0,0,0,0.08); cursor: move; gap: 10px; flex-shrink: 0; min-height: 40px;
+        }
+        .traffic-lights { display: flex; gap: 8px; align-items: center; }
+        .traffic-light { width: 12px; height: 12px; border-radius: 50%; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; font-size: 8px; color: rgba(0,0,0,0.6); opacity: 0.9; transition: opacity 0.15s; }
+        .traffic-light:hover { opacity: 1; }
+        .traffic-light.close { background: var(--traffic-red); }
+        .traffic-light.minimize { background: var(--traffic-yellow); }
+        .traffic-light.maximize { background: var(--traffic-green); }
+        .window-title { flex: 1; text-align: center; font-size: 13px; font-weight: 600; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; margin-right: 50px; }
+        .window-content { flex: 1; position: relative; overflow: auto; background: #ffffff; display: flex; flex-direction: column; }
+
+        /* OS Context Menu */
+        #contextMenu {
+            position: fixed; background: rgba(255,255,255,0.92); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            border: 1px solid rgba(0,0,0,0.12); border-radius: 8px; box-shadow: var(--shadow-md); padding: 5px 0;
+            min-width: 180px; z-index: 12000; display: none; animation: dropIn 0.12s ease-out;
+        }
+        .ctx-item { padding: 6px 14px; font-size: 12px; font-weight: 500; color: #1e293b; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+        .ctx-item:hover { background: var(--accent); color: #fff; }
+        .ctx-item.danger:hover { background: #ef4444; color: #fff; }
+
+        /* OS Modal Dialog System */
+        #osModalOverlay {
+            position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(5px);
+            z-index: 15000; display: none; align-items: center; justify-content: center; animation: fadeIn 0.2s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .os-modal {
+            background: #ffffff; border-radius: 14px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+            width: 90%; max-width: 440px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+            border: 1px solid rgba(255,255,255,0.8); animation: modalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes modalPop { from { transform: scale(0.9) translateY(10px); } to { transform: scale(1) translateY(0); } }
+
+        /* App Specific Styles */
+        .terminal-body { padding: 14px; font-family: 'Fira Code', 'Courier New', monospace; font-size: 13px; overflow-y: auto; background: #0f172a; color: #e2e8f0; line-height: 1.6; flex: 1; }
+        .term-prompt { color: #4ade80; font-weight: 600; }
+        .term-input { background: transparent; border: none; color: #fff; font-family: inherit; font-size: inherit; outline: none; flex: 1; caret-color: #4ade80; }
+        
+        .code-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+        .code-toolbar { display: flex; gap: 8px; padding: 8px 12px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; align-items: center; }
+        .code-input-area { display: flex; flex: 1; min-height: 0; }
+        .code-textarea { flex: 1; padding: 12px; font-family: 'Fira Code', monospace; font-size: 13px; border: none; outline: none; resize: none; background: #1e293b; color: #f8fafc; }
+        .code-preview { flex: 1; border-left: 1px solid #cbd5e1; background: #fff; }
+
+        .calc-body { padding: 18px; display: flex; flex-direction: column; gap: 12px; background: #f8fafc; height: 100%; justify-content: center; }
+        .calc-display { background: #0f172a; color: #38bdf8; padding: 16px; font-size: 28px; text-align: right; border-radius: 10px; font-family: monospace; font-weight: bold; overflow-x: auto; }
+        .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .calc-btn { padding: 16px; font-size: 18px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; background: #e2e8f0; color: #1e293b; transition: background 0.15s; }
+        .calc-btn:hover { background: #cbd5e1; }
+        .calc-btn.op { background: #f59e0b; color: #fff; }
+        .calc-btn.op:hover { background: #d97706; }
+        .calc-btn.eq { background: #3b82f6; color: #fff; grid-column: span 2; }
+        .calc-btn.eq:hover { background: #2563eb; }
+
+        /* Photo & Video Drivers */
+        .media-driver { display: flex; flex-direction: column; height: 100%; background: #f8fafc; }
+        .media-toolbar { padding: 10px 14px; background: #ffffff; border-bottom: 1px solid #e2e8f0; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 14px; overflow-y: auto; flex: 1; }
+        .media-card { position: relative; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid #e2e8f0; aspect-ratio: 1; group; cursor: pointer; }
+        .media-card img, .media-card video { width: 100%; height: 100%; object-fit: cover; }
+        .media-card .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; gap: 8px; opacity: 0; transition: opacity 0.2s; }
+        .media-card:hover .overlay { opacity: 1; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <!-- Boot Screen -->
+    <div id="bootScreen">
+        <div class="boot-logo">
+            <svg viewBox="0 0 100 100"><polygon points="15,10 85,10 95,50 85,90 15,90 5,50" fill="none" stroke="#3b82f6" stroke-width="4"/><polygon points="35,28 50,75 65,28 72,50 58,75 50,85 42,75 28,50" fill="#3b82f6" opacity="0.95"/></svg>
+        </div>
+        <div class="text-white text-3xl font-bold mb-1 tracking-wide">htmOS</div>
+        <div class="text-slate-400 text-sm mb-6 font-medium">Sistema Operacional Web</div>
+        <div class="w-72 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full bg-blue-500 rounded-full transition-all duration-150" id="bootProgressBar" style="width: 0%"></div>
+        </div>
+        <div class="text-slate-500 text-xs mt-3 font-mono" id="bootStatus">Iniciando htmOS...</div>
+    </div>
+
+    <!-- Desktop Wallpapers Container -->
+    <div id="desktop">
+        <div id="desktopIcons"></div>
+    </div>
+
+    <!-- Menu Bar -->
+    <div id="menuBar">
+        <div class="menu-logo" id="menuLogo">🔶</div>
+        <div class="menu-item" data-menu="file">Arquivo</div>
+        <div class="menu-item" data-menu="view">Visualizar</div>
+        <div class="menu-item" data-menu="go">Ir</div>
+        <div class="menu-item" data-menu="window">Janela</div>
+        <div class="menu-item" data-menu="help">Ajuda</div>
+        
+        <div class="menu-right">
+            <span>📶</span>
+            <span>🔋 100%</span>
+            <span id="menuClock" class="font-semibold text-slate-700">--:--</span>
+        </div>
+
+        <!-- Dropdowns -->
+        <div class="dropdown" id="dropdown-file">
+            <div class="dropdown-item" data-action="new-app">➕ Novo App (Repository)</div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item" data-action="close-active">✕ Fechar Janela Ativa</div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item" data-action="restart">🔄 Reiniciar Sistema</div>
+            <div class="dropdown-item" data-action="shutdown">⏻ Desligar</div>
+        </div>
+        <div class="dropdown" id="dropdown-view">
+            <div class="dropdown-item" data-action="refresh-desktop">🔄 Atualizar Área de Trabalho</div>
+            <div class="dropdown-item" data-action="toggle-dock">📌 Mostrar/Ocultar Dock</div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item" data-action="open-settings">⚙️ Configurações de Papel de Parede</div>
+        </div>
+        <div class="dropdown" id="dropdown-go">
+            <div class="dropdown-item" data-action="open-photos">📷 Driver de Fotos</div>
+            <div class="dropdown-item" data-action="open-videos">🎬 Driver de Vídeos</div>
+            <div class="dropdown-item" data-action="open-terminal">⌨️ Terminal</div>
+            <div class="dropdown-item" data-action="open-finder">📁 Finder</div>
+            <div class="dropdown-item" data-action="open-repository">🔗 Repositório de Apps</div>
+        </div>
+        <div class="dropdown" id="dropdown-window">
+            <div class="dropdown-item" data-action="minimize-all">➖ Minimizar Todas</div>
+            <div class="dropdown-item" data-action="maximize-all">➕ Maximizar Todas</div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item" data-action="close-all">✕ Fechar Todas</div>
+        </div>
+        <div class="dropdown" id="dropdown-help">
+            <div class="dropdown-item" data-action="about">ℹ️ Sobre o htmOS</div>
+        </div>
+    </div>
+
+    <!-- Windows Container -->
+    <div id="windowsContainer"></div>
+
+    <!-- Dock -->
+    <div id="dock"></div>
+
+    <!-- OS Right-Click Context Menu -->
+    <div id="contextMenu"></div>
+
+    <!-- OS Dialog Modal Overlay -->
+    <div id="osModalOverlay">
+        <div class="os-modal">
+            <div class="flex items-center gap-3 border-b border-slate-100 pb-3">
+                <span class="text-2xl" id="osModalIcon">⚙️</span>
+                <h3 class="font-bold text-slate-800 text-lg" id="osModalTitle">Título</h3>
+            </div>
+            <div class="text-sm text-slate-600 space-y-3" id="osModalBody">
+                <!-- Content injected dynamically -->
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100" id="osModalFooter">
+                <button id="osModalCancel" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Cancelar</button>
+                <button id="osModalConfirm" class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 transition">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== CORE SYSTEM STATE ====================
+        const htmOS = {
+            version: '2.0.0 Pro',
+            build: 'Leopard Edition Fixed',
+            booted: false,
+            windows: [],
+            zCounter: 100,
+            selectedDesktopIcon: null,
+            dockVisible: true,
+            iconData: [],
+            wallpaper: 'gradient1',
+            proxyUrl: 'https://api.allorigins.win/raw?url=',
+        };
+
+        const WALLPAPERS = {
+            gradient1: 'radial-gradient(ellipse at 30% 20%, #6b4e9e 0%, #4a7dbd 35%, #2d5a8a 60%, #1a2a4a 85%, #0d1525 100%)',
+            gradient2: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #311042 100%)',
+            gradient3: 'radial-gradient(circle at center, #1e293b, #0f172a, #020617)',
+            neon: 'linear-gradient(45deg, #050515 0%, #1a0b2e 50%, #091a2e 100%)'
+        };
+
+        const Storage = {
+            get(key, defaultValue = null) {
+                try { const data = localStorage.getItem('htmOS_' + key); return data ? JSON.parse(data) : defaultValue; } 
+                catch { return defaultValue; }
+            },
+            set(key, value) {
+                try { localStorage.setItem('htmOS_' + key, JSON.stringify(value)); } catch (e) {}
+            },
+            remove(key) { localStorage.removeItem('htmOS_' + key); }
+        };
+
+        // Default System Applications
+        const defaultApps = [
+            { id: 'photos', name: 'Fotos Driver', icon: '📷', color: '#ec4899', type: 'photos', isDefault: true },
+            { id: 'videos', name: 'Vídeos Driver', icon: '🎬', color: '#8b5cf6', type: 'videos', isDefault: true },
+            { id: 'terminal', name: 'Terminal', icon: '⌨️', color: '#334155', type: 'terminal', isDefault: true },
+            { id: 'finder', name: 'Finder', icon: '📁', color: '#3b82f6', type: 'finder', isDefault: true },
+            { id: 'codejs', name: 'CodeJS', icon: '📝', color: '#f59e0b', type: 'codejs', isDefault: true },
+            { id: 'wordcss', name: 'WordCSS', icon: '📄', color: '#10b981', type: 'wordcss', isDefault: true },
+            { id: 'calc', name: 'Calc', icon: '🧮', color: '#ef4444', type: 'calc', isDefault: true },
+            { id: 'paintbox', name: 'PaintBox', icon: '🎨', color: '#a855f7', type: 'paintbox', isDefault: true },
+            { id: 'repository', name: 'Repository Link', icon: '🔗', color: '#6366f1', type: 'repository', isDefault: true },
+            { id: 'settings', name: 'Configurações', icon: '⚙️', color: '#64748b', type: 'settings', isDefault: true },
+        ];
+
+        const defaultDockIds = ['finder', 'photos', 'videos', 'terminal', 'codejs', 'repository', 'settings'];
+
+        // Recommended Web Applications with proper URL Embed conversions
+        const recommendedApps = [
+            { name: 'Wikipedia', url: 'https://pt.wikipedia.org', icon: '📚', embedType: 'iframe' },
+            { name: 'YouTube (Embed)', url: 'https://www.youtube.com/embed/dQw4w9WgXcQ', icon: '📺', embedType: 'iframe' },
+            { name: 'MDN Web Docs', url: 'https://developer.mozilla.org', icon: '📖', embedType: 'iframe' },
+            { name: 'OpenStreetMap', url: 'https://www.openstreetmap.org/export/embed.html', icon: '🗺️', embedType: 'iframe' },
+            { name: 'Google Maps (Embed)', url: 'https://maps.google.com/maps?q=São+Paulo&output=embed', icon: '📍', embedType: 'iframe' },
+            { name: 'CodePen', url: 'https://codepen.io/pen/embed', icon: '✏️', embedType: 'iframe' },
+            { name: 'SoundCloud', url: 'https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/293', icon: '🎵', embedType: 'iframe' },
+            { name: 'Poki Games', url: 'https://poki.com', icon: '🎮', embedType: 'proxy' },
+        ];
+
+        // ==================== HELPER & EMBED CONVERTERS ====================
+        function getEmbeddableUrl(url) {
+            if (!url) return '';
+            let cleanUrl = url.trim();
+            if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
+                cleanUrl = 'https://' + cleanUrl;
+            }
+
+            // Convert standard YouTube watch link to embed format
+            if (cleanUrl.includes('youtube.com/watch')) {
+                const urlParams = new URLSearchParams(cleanUrl.split('?')[1]);
+                const videoId = urlParams.get('v');
+                if (videoId) return `https://www.youtube.com/embed/${videoId}`;
+            }
+            if (cleanUrl.includes('youtu.be/')) {
+                const videoId = cleanUrl.split('youtu.be/')[1]?.split('?')[0];
+                if (videoId) return `https://www.youtube.com/embed/${videoId}`;
+            }
+
+            // Convert standard Vimeo link to embed format
+            if (cleanUrl.includes('vimeo.com/') && !cleanUrl.includes('player.vimeo.com')) {
+                const videoId = cleanUrl.split('vimeo.com/')[1]?.split('?')[0];
+                if (videoId) return `https://player.vimeo.com/video/${videoId}`;
+            }
+
+            return cleanUrl;
+        }
+
+        // Custom Modal replacement for alert/confirm/prompt
+        function showOSModal({ title, icon = '⚙️', bodyHTML, onConfirm, showCancel = true, confirmText = 'OK' }) {
+            const overlay = document.getElementById('osModalOverlay');
+            document.getElementById('osModalTitle').textContent = title;
+            document.getElementById('osModalIcon').textContent = icon;
+            document.getElementById('osModalBody').innerHTML = bodyHTML;
+            
+            const cancelBtn = document.getElementById('osModalCancel');
+            const confirmBtn = document.getElementById('osModalConfirm');
+            
+            cancelBtn.style.display = showCancel ? 'block' : 'none';
+            confirmBtn.textContent = confirmText;
+
+            overlay.style.display = 'flex';
+
+            const cleanup = () => {
+                overlay.style.display = 'none';
+                cancelBtn.onclick = null;
+                confirmBtn.onclick = null;
+            };
+
+            cancelBtn.onclick = cleanup;
+            confirmBtn.onclick = () => {
+                if (onConfirm) {
+                    const result = onConfirm();
+                    if (result === false) return; // validation failed
+                }
+                cleanup();
+            };
+        }
+
+        // ==================== DATA MANAGEMENT ====================
+        function loadIcons() {
+            const stored = Storage.get('icons', null);
+            if (stored && Array.isArray(stored)) {
+                const ids = new Set();
+                htmOS.iconData = [];
+                [...defaultApps, ...stored].forEach(icon => {
+                    if (!ids.has(icon.id)) {
+                        ids.add(icon.id);
+                        htmOS.iconData.push(icon);
+                    }
+                });
+            } else {
+                htmOS.iconData = [...defaultApps];
+            }
+            saveIcons();
+        }
+
+        function saveIcons() { Storage.set('icons', htmOS.iconData); }
+        function getDockIds() { return Storage.get('dock_ids', defaultDockIds); }
+        function saveDockIds(ids) { Storage.set('dock_ids', ids); }
+
+        function setWallpaper(key) {
+            htmOS.wallpaper = key;
+            Storage.set('wallpaper', key);
+            const desktop = document.getElementById('desktop');
+            desktop.style.background = WALLPAPERS[key] || WALLPAPERS.gradient1;
+        }
+
+        // ==================== CONTEXT MENU ENGINE ====================
+        function setupContextMenu() {
+            const menu = document.getElementById('contextMenu');
+
+            // Global click dismiss
+            window.addEventListener('click', () => menu.style.display = 'none');
+            window.addEventListener('scroll', () => menu.style.display = 'none');
+
+            // Desktop Right-Click
+            document.getElementById('desktop').addEventListener('contextmenu', (e) => {
+                if (e.target.closest('.desktop-icon') || e.target.closest('#dock') || e.target.closest('#menuBar') || e.target.closest('.window')) {
+                    return; // Handled by element specific handler
+                }
+                e.preventDefault();
+                showContextMenu(e.clientX, e.clientY, 'desktop');
+            });
+        }
+
+        function showContextMenu(x, y, type, targetData = null) {
+            const menu = document.getElementById('contextMenu');
+            menu.innerHTML = '';
+
+            if (type === 'icon' || type === 'dock') {
+                const isDefault = targetData.isDefault;
+                const inDock = getDockIds().includes(targetData.id);
+
+                menu.innerHTML = `
+                    <div class="ctx-item" onclick="openIcon('${targetData.id}')">▶️ Abrir App</div>
+                    <div class="ctx-item" onclick="toggleDockPin('${targetData.id}')">${inDock ? '📌 Desfixar da Dock' : '📌 Fixar na Dock'}</div>
+                    <div class="dropdown-divider"></div>
+                    <div class="ctx-item" onclick="promptRenameApp('${targetData.id}')">✏️ Renomear</div>
+                    ${!isDefault ? `<div class="ctx-item" onclick="promptEditApp('${targetData.id}')">🛠️ Editar Link / Detalhes</div>` : ''}
+                    ${!isDefault ? `<div class="ctx-item danger" onclick="promptDeleteApp('${targetData.id}')">🗑️ Excluir App</div>` : ''}
+                `;
+            } else if (type === 'desktop') {
+                menu.innerHTML = `
+                    <div class="ctx-item" onclick="openIcon('repository')">➕ Criar Novo App / Link</div>
+                    <div class="ctx-item" onclick="renderDesktopIcons()">🔄 Atualizar Área de Trabalho</div>
+                    <div class="dropdown-divider"></div>
+                    <div class="ctx-item" onclick="openIcon('photos')">📷 Abrir Driver de Fotos</div>
+                    <div class="ctx-item" onclick="openIcon('videos')">🎬 Abrir Driver de Vídeos</div>
+                    <div class="dropdown-divider"></div>
+                    <div class="ctx-item" onclick="openIcon('settings')">⚙️ Configurações do Sistema</div>
+                `;
+            }
+
+            // Adjust position bounds
+            menu.style.display = 'block';
+            const rect = menu.getBoundingClientRect();
+            const posX = (x + rect.width > window.innerWidth) ? window.innerWidth - rect.width - 10 : x;
+            const posY = (y + rect.height > window.innerHeight) ? window.innerHeight - rect.height - 10 : y;
+
+            menu.style.left = posX + 'px';
+            menu.style.top = posY + 'px';
+        }
+
+        // Context Menu Handlers
+        function toggleDockPin(id) {
+            let ids = getDockIds();
+            if (ids.includes(id)) {
+                ids = ids.filter(i => i !== id);
+            } else {
+                ids.push(id);
+            }
+            saveDockIds(ids);
+            renderDock();
+        }
+
+        function promptRenameApp(id) {
+            const app = htmOS.iconData.find(a => a.id === id);
+            if (!app) return;
+
+            showOSModal({
+                title: 'Renomear Aplicativo',
+                icon: '✏️',
+                bodyHTML: `
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">Novo Nome:</label>
+                    <input type="text" id="renameInput" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value="${app.name}">
+                `,
+                onConfirm: () => {
+                    const newName = document.getElementById('renameInput').value.trim();
+                    if (newName) {
+                        app.name = newName;
+                        saveIcons();
+                        renderDesktopIcons();
+                        renderDock();
+                    }
+                }
+            });
+        }
+
+        function promptEditApp(id) {
+            const app = htmOS.iconData.find(a => a.id === id);
+            if (!app || app.isDefault) return;
+
+            showOSModal({
+                title: 'Editar Aplicativo',
+                icon: '🛠️',
+                bodyHTML: `
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Nome:</label>
+                        <input type="text" id="editName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3" value="${app.name}">
+                        
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">URL:</label>
+                        <input type="text" id="editUrl" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3" value="${app.url || ''}">
+                        
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Ícone (Emoji):</label>
+                        <input type="text" id="editIcon" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3" value="${app.icon || '🌐'}">
+                        
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Tipo de Embed:</label>
+                        <select id="editEmbedType" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="iframe" ${app.embedType === 'iframe' ? 'selected' : ''}>Iframe Direto (Recomendado para Youtube/Maps)</option>
+                            <option value="proxy" ${app.embedType === 'proxy' ? 'selected' : ''}>Proxy Embed (Bypass CORS)</option>
+                        </select>
+                    </div>
+                `,
+                onConfirm: () => {
+                    const name = document.getElementById('editName').value.trim();
+                    const url = getEmbeddableUrl(document.getElementById('editUrl').value.trim());
+                    const icon = document.getElementById('editIcon').value.trim() || '🌐';
+                    const embedType = document.getElementById('editEmbedType').value;
+
+                    if (name && url) {
+                        app.name = name;
+                        app.url = url;
+                        app.icon = icon;
+                        app.embedType = embedType;
+                        saveIcons();
+                        renderDesktopIcons();
+                        renderDock();
+                    }
+                }
+            });
+        }
+
+        function promptDeleteApp(id) {
+            const app = htmOS.iconData.find(a => a.id === id);
+            if (!app || app.isDefault) return;
+
+            showOSModal({
+                title: 'Excluir Aplicativo',
+                icon: '🗑️',
+                bodyHTML: `<p>Tem certeza que deseja remover o aplicativo <strong>"${app.name}"</strong> da sua área de trabalho?</p>`,
+                confirmText: 'Excluir',
+                onConfirm: () => {
+                    htmOS.iconData = htmOS.iconData.filter(a => a.id !== id);
+                    saveIcons();
+                    
+                    // remove from dock
+                    let dockIds = getDockIds().filter(i => i !== id);
+                    saveDockIds(dockIds);
+
+                    // close open window if active
+                    const openWin = htmOS.windows.find(w => w.appId === id);
+                    if (openWin) closeWindow(openWin.winId);
+
+                    renderDesktopIcons();
+                    renderDock();
+                }
+            });
+        }
+
+        // ==================== BOOT & INITIALIZATION ====================
+        function bootSequence() {
+            return new Promise(resolve => {
+                const boot = document.getElementById('bootScreen');
+                const bar = document.getElementById('bootProgressBar');
+                const status = document.getElementById('bootStatus');
+                let progress = 0;
+                const steps = [
+                    'Iniciando Kernel htmOS...',
+                    'Carregando Drivers de Mídia e Fotos...',
+                    'Montando Interface Gráfica Leopard...',
+                    'Carregando Módulos de Embed e Proxy...',
+                    'Sistema Pronto!'
+                ];
+                
+                const interval = setInterval(() => {
+                    progress += Math.random() * 12 + 8;
+                    if (progress > 100) progress = 100;
+                    bar.style.width = progress + '%';
+                    const stepIdx = Math.min(Math.floor(progress / (100 / steps.length)), steps.length - 1);
+                    status.textContent = steps[stepIdx];
+
+                    if (progress >= 100) {
+                        clearInterval(interval);
+                        setTimeout(() => {
+                            boot.classList.add('hidden');
+                            setTimeout(() => { 
+                                boot.style.display = 'none'; 
+                                htmOS.booted = true; 
+                                resolve(); 
+                            }, 500);
+                        }, 300);
+                    }
+                }, 100);
+            });
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const mins = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('menuClock').textContent = `${hours}:${mins}`;
+        }
+
+        function renderDesktopIcons() {
+            const container = document.getElementById('desktopIcons');
+            container.innerHTML = '';
+            
+            htmOS.iconData.forEach(icon => {
+                if (icon.hidden) return;
+                const div = document.createElement('div');
+                div.className = 'desktop-icon' + (htmOS.selectedDesktopIcon === icon.id ? ' selected' : '');
+                div.dataset.iconId = icon.id;
+                div.innerHTML = `
+                    <div class="icon-visual" style="background:${icon.color || 'rgba(255,255,255,0.2)'}">${icon.icon}</div>
+                    <div class="icon-label">${icon.name}</div>
+                `;
+                
+                div.addEventListener('click', (e) => { 
+                    e.stopPropagation(); 
+                    selectDesktopIcon(icon.id); 
+                });
+                
+                div.addEventListener('dblclick', (e) => { 
+                    e.stopPropagation(); 
+                    openIcon(icon.id); 
+                });
+                
+                div.addEventListener('contextmenu', (e) => { 
+                    e.preventDefault(); 
+                    e.stopPropagation(); 
+                    showContextMenu(e.clientX, e.clientY, 'icon', icon); 
+                });
+                
+                container.appendChild(div);
+            });
+        }
+
+        function selectDesktopIcon(id) { 
+            htmOS.selectedDesktopIcon = id; 
+            renderDesktopIcons(); 
+        }
+
+        function deselectAllIcons() { 
+            htmOS.selectedDesktopIcon = null; 
+            renderDesktopIcons(); 
+        }
+
+        function renderDock() {
+            const dock = document.getElementById('dock');
+            if (!htmOS.dockVisible) { dock.style.display = 'none'; return; }
+            dock.style.display = 'flex';
+            dock.innerHTML = '';
+            
+            getDockIds().forEach(id => {
+                const icon = htmOS.iconData.find(i => i.id === id);
+                if (!icon) return;
+                
+                const div = document.createElement('div');
+                div.className = 'dock-icon';
+                const isOpen = isWindowOpen(id);
+                
+                div.innerHTML = `
+                    <span>${icon.icon}</span>
+                    <span class="tooltip">${icon.name}</span>
+                    ${isOpen ? '<span class="running-dot"></span>' : ''}
+                `;
+                
+                div.addEventListener('click', () => openIcon(id));
+                div.addEventListener('contextmenu', (e) => { 
+                    e.preventDefault(); 
+                    e.stopPropagation(); 
+                    showContextMenu(e.clientX, e.clientY, 'dock', icon); 
+                });
+                
+                dock.appendChild(div);
+            });
+        }
+
+        // ==================== WINDOW MANAGER ====================
+        function createWindow(app, options = {}) {
+            const { id, name, icon, type, url, embedType } = app;
+            const winId = options.winId || (id + '_' + Date.now());
+            const container = document.getElementById('windowsContainer');
+            
+            const win = document.createElement('div');
+            win.className = 'window';
+            win.dataset.winId = winId; 
+            win.dataset.appId = id;
+            win.style.zIndex = ++htmOS.zCounter;
+
+            let contentHTML = '';
+
+            if (url) {
+                // Embedded Web App handling
+                const finalEmbedUrl = (embedType === 'proxy') ? (htmOS.proxyUrl + encodeURIComponent(url)) : url;
+                
+                contentHTML = `
+                    <div class="relative w-full h-full bg-slate-900">
+                        <iframe id="iframe_${winId}" src="${finalEmbedUrl}" 
+                                class="w-full h-full border-none"
+                                loading="lazy" 
+                                sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" 
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                onload="window.__iframeLoaded && window.__iframeLoaded('${winId}')"
+                                onerror="window.__iframeError && window.__iframeError('${winId}')">
+                        </iframe>
+                        <div class="absolute inset-0 bg-white flex flex-col items-center justify-center p-6 text-center" id="fallback_${winId}" style="display:none;">
+                            <span class="text-5xl mb-3">🔒</span>
+                            <h3 class="font-bold text-slate-800 text-lg mb-1">Recurso Incorporado</h3>
+                            <p class="text-sm text-slate-500 max-w-sm mb-4">Este site possui diretivas de segurança (X-Frame-Options) que impedem visualização interna direta.</p>
+                            <div class="flex gap-2">
+                                <button onclick="window.open('${url}', '_blank')" class="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition">Abrir em Nova Aba ↗</button>
+                                <button onclick="reloadWithProxy('${winId}', '${url}')" class="px-4 py-2 bg-slate-800 text-white text-xs font-semibold rounded-lg hover:bg-slate-700 transition">Tentar via Proxy Bypass</button>
+                            </div>
+                        </div>
+                        <div class="absolute inset-0 bg-slate-50/90 flex items-center justify-center" id="loading_${winId}">
+                            <div class="flex flex-col items-center">
+                                <div class="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-2"></div>
+                                <span class="text-xs font-semibold text-slate-600">Carregando conteúdo...</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                setTimeout(() => setupWebFrameEvents(winId), 100);
+            } else {
+                // Native System Apps
+                switch (type) {
+                    case 'photos': contentHTML = renderPhotosHTML(winId); break;
+                    case 'videos': contentHTML = renderVideosHTML(winId); break;
+                    case 'terminal': contentHTML = `<div class="terminal-body" id="termBody_${winId}"></div>`; break;
+                    case 'finder': contentHTML = `<div class="p-4 grid grid-cols-4 gap-4 overflow-y-auto" id="finderGrid_${winId}"></div>`; break;
+                    case 'codejs': contentHTML = renderCodeJSHTML(winId); break;
+                    case 'wordcss': contentHTML = renderWordCSSHTML(winId); break;
+                    case 'calc': contentHTML = renderCalcHTML(winId); break;
+                    case 'paintbox': contentHTML = renderPaintBoxHTML(winId); break;
+                    case 'repository': contentHTML = renderRepositoryHTML(winId); break;
+                    case 'settings': contentHTML = renderSettingsHTML(winId); break;
+                    default: contentHTML = `<div class="p-6 text-slate-500">Aplicativo indisponível.</div>`;
+                }
+            }
+
+            win.innerHTML = `
+                <div class="window-titlebar">
+                    <div class="traffic-lights">
+                        <button class="traffic-light close" data-action="close">✕</button>
+                        <button class="traffic-light minimize" data-action="minimize">−</button>
+                        <button class="traffic-light maximize" data-action="maximize">+</button>
+                    </div>
+                    <span class="window-title">${icon || '📄'} ${name}</span>
+                </div>
+                <div class="window-content">${contentHTML}</div>
+            `;
+
+            container.appendChild(win);
+
+            const count = htmOS.windows.length;
+            win.style.left = Math.min(60 + (count * 25), window.innerWidth - 400) + 'px';
+            win.style.top = Math.min(40 + (count * 20), window.innerHeight - 300) + 'px';
+            win.style.width = (options.width || 760) + 'px';
+            win.style.height = (options.height || 520) + 'px';
+
+            htmOS.windows.push({ winId, appId: id, element: win, minimized: false, maximized: false, app });
+            
+            setupWindowEvents(win, winId);
+
+            // Initialize app controllers
+            if (!url) {
+                if (type === 'photos') setupPhotosDriver(winId);
+                if (type === 'videos') setupVideosDriver(winId);
+                if (type === 'terminal') setupTerminal(winId);
+                if (type === 'finder') setupFinder(winId);
+                if (type === 'codejs') setupCodeJS(winId);
+                if (type === 'wordcss') setupWordCSS(winId);
+                if (type === 'calc') setupCalc(winId);
+                if (type === 'paintbox') setupPaintBox(winId);
+                if (type === 'repository') setupRepository(winId);
+                if (type === 'settings') setupSettings(winId);
+            }
+
+            focusWindow(winId);
+            renderDock();
+            return winId;
+        }
+
+        function reloadWithProxy(winId, originalUrl) {
+            const iframe = document.getElementById('iframe_' + winId);
+            const fallback = document.getElementById('fallback_' + winId);
+            const loading = document.getElementById('loading_' + winId);
+            if (iframe) {
+                if (fallback) fallback.style.display = 'none';
+                if (loading) loading.style.display = 'flex';
+                iframe.src = htmOS.proxyUrl + encodeURIComponent(originalUrl);
+            }
+        }
+
+        function setupWebFrameEvents(winId) {
+            const loadingEl = document.getElementById('loading_' + winId);
+            const fallbackEl = document.getElementById('fallback_' + winId);
+            let loaded = false;
+
+            window.__iframeLoaded = (id) => { 
+                if (id === winId && !loaded) { 
+                    loaded = true; 
+                    if (loadingEl) loadingEl.style.display = 'none'; 
+                    if (fallbackEl) fallbackEl.style.display = 'none'; 
+                } 
+            };
+
+            setTimeout(() => { 
+                if (!loaded) { 
+                    if (loadingEl) loadingEl.style.display = 'none'; 
+                } 
+            }, 6000);
+        }
+
+        function setupWindowEvents(win, winId) {
+            win.querySelectorAll('.traffic-light').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const action = btn.dataset.action;
+                    if (action === 'close') closeWindow(winId);
+                    else if (action === 'minimize') minimizeWindow(winId);
+                    else if (action === 'maximize') maximizeWindow(winId);
+                });
+            });
+
+            win.addEventListener('mousedown', () => focusWindow(winId));
+
+            const titlebar = win.querySelector('.window-titlebar');
+            titlebar.addEventListener('mousedown', (e) => {
+                if (e.target.closest('.traffic-light')) return;
+                e.preventDefault();
+                const winObj = htmOS.windows.find(w => w.winId === winId);
+                if (!winObj || winObj.maximized) return;
+
+                const startX = e.clientX, startY = e.clientY;
+                const origLeft = win.offsetLeft, origTop = win.offsetTop;
+
+                function onMove(ev) {
+                    win.style.left = Math.max(0, origLeft + ev.clientX - startX) + 'px';
+                    win.style.top = Math.max(0, origTop + ev.clientY - startY) + 'px';
+                }
+
+                function onUp() {
+                    document.removeEventListener('mousemove', onMove);
+                    document.removeEventListener('mouseup', onUp);
+                }
+
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onUp);
+            });
+        }
+
+        function focusWindow(winId) {
+            const winObj = htmOS.windows.find(w => w.winId === winId);
+            if (!winObj || winObj.minimized) return;
+            winObj.element.style.zIndex = ++htmOS.zCounter;
+        }
+
+        function closeWindow(winId) {
+            const idx = htmOS.windows.findIndex(w => w.winId === winId);
+            if (idx === -1) return;
+            htmOS.windows[idx].element.remove();
+            htmOS.windows.splice(idx, 1);
+            renderDock();
+        }
+
+        function minimizeWindow(winId) {
+            const winObj = htmOS.windows.find(w => w.winId === winId);
+            if (!winObj) return;
+            winObj.element.style.display = 'none';
+            winObj.minimized = true;
+            renderDock();
+        }
+
+        function maximizeWindow(winId) {
+            const winObj = htmOS.windows.find(w => w.winId === winId);
+            if (!winObj) return;
+            winObj.maximized = !winObj.maximized;
+            winObj.element.classList.toggle('maximized', winObj.maximized);
+        }
+
+        function isWindowOpen(appId) { 
+            return htmOS.windows.some(w => w.appId === appId && !w.minimized); 
+        }
+
+        function openIcon(iconId) {
+            const icon = htmOS.iconData.find(i => i.id === iconId);
+            if (!icon) return;
+
+            // If already open, focus it
+            const existing = htmOS.windows.find(w => w.appId === iconId);
+            if (existing) {
+                if (existing.minimized) {
+                    existing.minimized = false;
+                    existing.element.style.display = 'flex';
+                }
+                focusWindow(existing.winId);
+            } else {
+                createWindow(icon);
+            }
+        }
+
+        // ==================== PHOTOS DRIVER ====================
+        function renderPhotosHTML(winId) {
+            return `
+                <div class="media-driver">
+                    <div class="media-toolbar">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-700 text-sm">📷 Driver de Fotos</span>
+                            <span class="text-xs text-slate-400" id="photoCount_${winId}">(0 fotos)</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold cursor-pointer hover:bg-blue-700 transition">
+                                📤 Carregar do PC
+                                <input type="file" id="photoFileInput_${winId}" accept="image/*" class="hidden" multiple>
+                            </label>
+                            <button id="addPhotoUrlBtn_${winId}" class="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200 transition">🌐 Adicionar URL</button>
+                        </div>
+                    </div>
+                    <div class="media-grid" id="photoGrid_${winId}"></div>
+                </div>
+            `;
+        }
+
+        function setupPhotosDriver(winId) {
+            const getPhotos = () => Storage.get('driver_photos', [
+                { id: '1', title: 'Wallpaper Padrão', url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80' },
+                { id: '2', title: 'Montanhas', url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=600&q=80' }
+            ]);
+
+            const renderGrid = () => {
+                const photos = getPhotos();
+                document.getElementById(`photoCount_${winId}`).textContent = `(${photos.length} fotos)`;
+                const grid = document.getElementById(`photoGrid_${winId}`);
+                grid.innerHTML = '';
+
+                if (photos.length === 0) {
+                    grid.innerHTML = `<div class="col-span-full flex flex-col items-center justify-center p-10 text-slate-400 text-sm">Nenhuma foto no driver. Clique em Carregar ou Adicionar URL.</div>`;
+                    return;
+                }
+
+                photos.forEach(photo => {
+                    const card = document.createElement('div');
+                    card.className = 'media-card';
+                    card.innerHTML = `
+                        <img src="${photo.url}" alt="${photo.title}">
+                        <div class="overlay">
+                            <button class="p-1.5 bg-white text-slate-800 rounded-full text-xs font-bold shadow hover:bg-slate-100" title="Ver" onclick="viewImageModal('${photo.url}')">👁️</button>
+                            <button class="p-1.5 bg-red-600 text-white rounded-full text-xs font-bold shadow hover:bg-red-700" title="Excluir" onclick="deletePhotoItem('${photo.id}', '${winId}')">🗑️</button>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            };
+
+            // Event Listeners
+            document.getElementById(`photoFileInput_${winId}`).addEventListener('change', (e) => {
+                const files = e.target.files;
+                if (!files || !files.length) return;
+                const photos = getPhotos();
+
+                Array.from(files).forEach(file => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        photos.push({ id: 'img_' + Date.now() + Math.random(), title: file.name, url: ev.target.result });
+                        Storage.set('driver_photos', photos);
+                        renderGrid();
+                    };
+                    reader.readAsDataURL(file);
+                });
+            });
+
+            document.getElementById(`addPhotoUrlBtn_${winId}`).onclick = () => {
+                showOSModal({
+                    title: 'Adicionar Foto por URL',
+                    icon: '🌐',
+                    bodyHTML: `<input type="url" id="photoUrlInput" placeholder="https://exemplo.com/imagem.jpg" class="w-full px-3 py-2 border rounded-lg text-sm">`,
+                    onConfirm: () => {
+                        const url = document.getElementById('photoUrlInput').value.trim();
+                        if (url) {
+                            const photos = getPhotos();
+                            photos.push({ id: 'photo_' + Date.now(), title: 'Web Photo', url });
+                            Storage.set('driver_photos', photos);
+                            renderGrid();
+                        }
+                    }
+                });
+            };
+
+            renderGrid();
+        }
+
+        function viewImageModal(url) {
+            showOSModal({
+                title: 'Visualizador de Foto',
+                icon: '📷',
+                bodyHTML: `<div class="max-h-96 overflow-hidden flex justify-center"><img src="${url}" class="max-h-80 rounded-lg object-contain"></div>`,
+                showCancel: false,
+                confirmText: 'Fechar'
+            });
+        }
+
+        function deletePhotoItem(id, winId) {
+            let photos = Storage.get('driver_photos', []);
+            photos = photos.filter(p => p.id !== id);
+            Storage.set('driver_photos', photos);
+            setupPhotosDriver(winId);
+        }
+
+        // ==================== VIDEOS DRIVER ====================
+        function renderVideosHTML(winId) {
+            return `
+                <div class="media-driver">
+                    <div class="media-toolbar">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-700 text-sm">🎬 Driver de Vídeos</span>
+                            <span class="text-xs text-slate-400" id="videoCount_${winId}">(0 vídeos)</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-xs font-semibold cursor-pointer hover:bg-purple-700 transition">
+                                📤 Carregar Vídeo
+                                <input type="file" id="videoFileInput_${winId}" accept="video/*" class="hidden">
+                            </label>
+                            <button id="addVideoUrlBtn_${winId}" class="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200 transition">🌐 Adicionar URL / YouTube</button>
+                        </div>
+                    </div>
+                    <div class="media-grid" id="videoGrid_${winId}"></div>
+                </div>
+            `;
+        }
+
+        function setupVideosDriver(winId) {
+            const getVideos = () => Storage.get('driver_videos', [
+                { id: 'v1', title: 'Big Buck Bunny (Sample)', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' },
+                { id: 'v2', title: 'YouTube Video', url: 'https://www.youtube.com/embed/dQw4w9WgXcQ' }
+            ]);
+
+            const renderGrid = () => {
+                const videos = getVideos();
+                document.getElementById(`videoCount_${winId}`).textContent = `(${videos.length} vídeos)`;
+                const grid = document.getElementById(`videoGrid_${winId}`);
+                grid.innerHTML = '';
+
+                if (videos.length === 0) {
+                    grid.innerHTML = `<div class="col-span-full flex flex-col items-center justify-center p-10 text-slate-400 text-sm">Nenhum vídeo no driver. Clique em Carregar ou Adicionar URL.</div>`;
+                    return;
+                }
+
+                videos.forEach(vid => {
+                    const card = document.createElement('div');
+                    card.className = 'media-card';
+                    card.innerHTML = `
+                        <div class="w-full h-full bg-slate-900 flex items-center justify-center text-3xl">🎥</div>
+                        <div class="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/80 to-transparent text-white text-xs font-semibold truncate">${vid.title}</div>
+                        <div class="overlay">
+                            <button class="p-1.5 bg-white text-slate-800 rounded-full text-xs font-bold shadow hover:bg-slate-100" title="Reproduzir" onclick="playVideoModal('${vid.url}', '${vid.title}')">▶️ Play</button>
+                            <button class="p-1.5 bg-red-600 text-white rounded-full text-xs font-bold shadow hover:bg-red-700" title="Excluir" onclick="deleteVideoItem('${vid.id}', '${winId}')">🗑️</button>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            };
+
+            document.getElementById(`videoFileInput_${winId}`).addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const videos = getVideos();
+                    videos.push({ id: 'vid_' + Date.now(), title: file.name, url: ev.target.result });
+                    Storage.set('driver_videos', videos);
+                    renderGrid();
+                };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById(`addVideoUrlBtn_${winId}`).onclick = () => {
+                showOSModal({
+                    title: 'Adicionar Vídeo ou YouTube',
+                    icon: '🎬',
+                    bodyHTML: `
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Título:</label>
+                        <input type="text" id="videoTitleInput" placeholder="Meu Vídeo" class="w-full px-3 py-2 border rounded-lg text-sm mb-3">
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">URL (Direta ou YouTube):</label>
+                        <input type="url" id="videoUrlInput" placeholder="https://www.youtube.com/watch?v=..." class="w-full px-3 py-2 border rounded-lg text-sm">
+                    `,
+                    onConfirm: () => {
+                        const title = document.getElementById('videoTitleInput').value.trim() || 'Vídeo Web';
+                        const rawUrl = document.getElementById('videoUrlInput').value.trim();
+                        const url = getEmbeddableUrl(rawUrl);
+
+                        if (url) {
+                            const videos = getVideos();
+                            videos.push({ id: 'vid_' + Date.now(), title, url });
+                            Storage.set('driver_videos', videos);
+                            renderGrid();
+                        }
+                    }
+                });
+            };
+
+            renderGrid();
+        }
+
+        function playVideoModal(url, title) {
+            const isEmbed = url.includes('youtube.com/embed') || url.includes('player.vimeo.com');
+            const mediaHTML = isEmbed ? 
+                `<iframe src="${url}?autoplay=1" class="w-full h-80 rounded-lg" allow="autoplay; encrypted-media" allowfullscreen></iframe>` :
+                `<video src="${url}" controls autoplay class="w-full max-h-80 rounded-lg"></video>`;
+
+            showOSModal({
+                title: title || 'Reproduzindo Vídeo',
+                icon: '🎬',
+                bodyHTML: `<div class="w-full flex justify-center">${mediaHTML}</div>`,
+                showCancel: false,
+                confirmText: 'Fechar'
+            });
+        }
+
+        function deleteVideoItem(id, winId) {
+            let videos = Storage.get('driver_videos', []);
+            videos = videos.filter(v => v.id !== id);
+            Storage.set('driver_videos', videos);
+            setupVideosDriver(winId);
+        }
+
+        // ==================== REPOSITORY (APP INSTALLER) ====================
+        function renderRepositoryHTML(winId) {
+            return `
+                <div class="p-6 bg-slate-50 h-full overflow-y-auto space-y-4">
+                    <div class="border-b border-slate-200 pb-3">
+                        <h3 class="font-bold text-slate-800 text-lg flex items-center gap-2">🔗 Instalar Novo App no Desktop</h3>
+                        <p class="text-xs text-slate-500">Adicione qualquer site ou serviço web como um app no htmOS</p>
+                    </div>
+
+                    <div class="space-y-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Nome do Aplicativo:</label>
+                            <input type="text" id="repoName_${winId}" placeholder="Ex: Meu Site" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">URL do Site (YouTube, Wikipédia, etc):</label>
+                            <input type="url" id="repoUrl_${winId}" placeholder="https://exemplo.com" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Ícone Emoji:</label>
+                                <input type="text" id="repoIcon_${winId}" value="🌐" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-center text-lg">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de Embed:</label>
+                                <select id="repoEmbedType_${winId}" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="iframe">Iframe Direto</option>
+                                    <option value="proxy">Proxy Embed (Bypass CORS)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button id="addRepoAppBtn_${winId}" class="w-full py-2.5 bg-blue-600 text-white font-semibold text-sm rounded-lg hover:bg-blue-700 transition shadow">➕ Adicionar à Área de Trabalho</button>
+                    </div>
+
+                    <div class="pt-2">
+                        <h4 class="font-bold text-slate-700 text-xs uppercase tracking-wider mb-2">⭐ Sugestões de Apps Embed</h4>
+                        <div class="grid grid-cols-2 gap-2" id="repoRecommendedGrid_${winId}"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function setupRepository(winId) {
+            const recGrid = document.getElementById(`repoRecommendedGrid_${winId}`);
+            recommendedApps.forEach(app => {
+                const item = document.createElement('div');
+                item.className = 'p-3 bg-white border border-slate-200 rounded-lg flex items-center justify-between hover:border-blue-400 transition cursor-pointer';
+                item.innerHTML = `
+                    <div class="flex items-center gap-2 overflow-hidden">
+                        <span class="text-xl">${app.icon}</span>
+                        <div class="truncate">
+                            <div class="text-xs font-bold text-slate-800">${app.name}</div>
+                            <div class="text-[10px] text-slate-400 truncate">${app.url}</div>
+                        </div>
+                    </div>
+                    <button class="px-2.5 py-1 bg-slate-100 text-slate-700 font-semibold text-xs rounded hover:bg-blue-600 hover:text-white transition">Instalar</button>
+                `;
+                item.onclick = () => {
+                    installAppToDesktop(app.name, app.url, app.icon, app.embedType || 'iframe');
+                };
+                recGrid.appendChild(item);
+            });
+
+            document.getElementById(`addRepoAppBtn_${winId}`).onclick = () => {
+                const name = document.getElementById(`repoName_${winId}`).value.trim();
+                const rawUrl = document.getElementById(`repoUrl_${winId}`).value.trim();
+                const icon = document.getElementById(`repoIcon_${winId}`).value.trim() || '🌐';
+                const embedType = document.getElementById(`repoEmbedType_${winId}`).value;
+
+                if (!name || !rawUrl) {
+                    showOSModal({ title: 'Aviso', icon: '⚠️', bodyHTML: 'Preencha o Nome e a URL do aplicativo.', showCancel: false });
+                    return;
+                }
+
+                installAppToDesktop(name, rawUrl, icon, embedType);
+                document.getElementById(`repoName_${winId}`).value = '';
+                document.getElementById(`repoUrl_${winId}`).value = '';
+            };
+        }
+
+        function installAppToDesktop(name, rawUrl, icon, embedType) {
+            const url = getEmbeddableUrl(rawUrl);
+            const newApp = {
+                id: 'custom_' + Date.now(),
+                name,
+                url,
+                icon,
+                color: '#3b82f6',
+                isDefault: false,
+                type: 'web',
+                embedType
+            };
+
+            htmOS.iconData.push(newApp);
+            saveIcons();
+            renderDesktopIcons();
+            renderDock();
+
+            showOSModal({
+                title: 'Sucesso',
+                icon: '✅',
+                bodyHTML: `O aplicativo <strong>${name}</strong> foi instalado na Área de Trabalho com sucesso!`,
+                showCancel: false
+            });
+        }
+
+        // ==================== SETTINGS APP ====================
+        function renderSettingsHTML(winId) {
+            return `
+                <div class="p-6 bg-slate-50 h-full overflow-y-auto space-y-5">
+                    <h3 class="font-bold text-slate-800 text-lg border-b border-slate-200 pb-2">⚙️ Configurações do htmOS</h3>
+                    
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-2">Papel de Parede da Área de Trabalho:</label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div onclick="setWallpaper('gradient1')" class="h-20 rounded-lg cursor-pointer border-2 border-slate-300 hover:border-blue-500 transition" style="background:${WALLPAPERS.gradient1}"></div>
+                            <div onclick="setWallpaper('gradient2')" class="h-20 rounded-lg cursor-pointer border-2 border-slate-300 hover:border-blue-500 transition" style="background:${WALLPAPERS.gradient2}"></div>
+                            <div onclick="setWallpaper('gradient3')" class="h-20 rounded-lg cursor-pointer border-2 border-slate-300 hover:border-blue-500 transition" style="background:${WALLPAPERS.gradient3}"></div>
+                            <div onclick="setWallpaper('neon')" class="h-20 rounded-lg cursor-pointer border-2 border-slate-300 hover:border-blue-500 transition" style="background:${WALLPAPERS.neon}"></div>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-200">
+                        <label class="block text-xs font-bold text-slate-600 mb-1">CORS Proxy Server URL:</label>
+                        <input type="text" id="proxySetting_${winId}" value="${htmOS.proxyUrl}" class="w-full px-3 py-2 border rounded-lg text-sm mb-2">
+                        <button id="saveProxyBtn_${winId}" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold">Salvar Servidor Proxy</button>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-200">
+                        <button id="resetOSBtn_${winId}" class="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-semibold hover:bg-red-700">⚠️ Restaurar Padrões de Fábrica</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function setupSettings(winId) {
+            document.getElementById(`saveProxyBtn_${winId}`).onclick = () => {
+                const proxy = document.getElementById(`proxySetting_${winId}`).value.trim();
+                if (proxy) {
+                    htmOS.proxyUrl = proxy;
+                    Storage.set('proxyUrl', proxy);
+                    showOSModal({ title: 'Salvo', icon: '✅', bodyHTML: 'Configuração de Proxy atualizada!', showCancel: false });
+                }
+            };
+
+            document.getElementById(`resetOSBtn_${winId}`).onclick = () => {
+                showOSModal({
+                    title: 'Restaurar Sistema',
+                    icon: '⚠️',
+                    bodyHTML: 'Isso limpará todos os aplicativos adicionados e fotos/vídeos salvos. Continuar?',
+                    confirmText: 'Restaurar',
+                    onConfirm: () => {
+                        localStorage.clear();
+                        location.reload();
+                    }
+                });
+            };
+        }
+
+        // ==================== OTHER NATIVE APPS ====================
+        function renderCodeJSHTML(winId) {
+            return `
+                <div class="code-editor">
+                    <div class="code-toolbar">
+                        <button onclick="runCodeJS('${winId}')" class="px-3 py-1 bg-blue-600 text-white text-xs font-semibold rounded hover:bg-blue-700">▶️ Executar CodeJS</button>
+                    </div>
+                    <div class="code-input-area">
+                        <textarea class="code-textarea" id="codeArea_${winId}">// Digite seu código JavaScript / HTML aqui
+document.body.innerHTML = '<h1 style="font-family:sans-serif;color:#3b82f6;padding:20px;">Olá do htmOS CodeJS!</h1>';</textarea>
+                        <div class="code-preview"><iframe id="codePreview_${winId}" class="w-full h-full border-none"></iframe></div>
+                    </div>
+                </div>
+            `;
+        }
+        function setupCodeJS(winId) { runCodeJS(winId); }
+        function runCodeJS(winId) {
+            const code = document.getElementById(`codeArea_${winId}`).value;
+            const preview = document.getElementById(`codePreview_${winId}`);
+            preview.srcdoc = code;
+        }
+
+        function renderWordCSSHTML(winId) {
+            return `
+                <div class="flex flex-col h-full">
+                    <div class="p-2 bg-slate-100 border-b flex gap-2">
+                        <button onclick="renderWordCSS('${winId}')" class="px-3 py-1 bg-emerald-600 text-white text-xs font-semibold rounded">Renderizar HTML+CSS</button>
+                    </div>
+                    <div class="flex flex-1 min-h-0">
+                        <textarea id="wordcssArea_${winId}" class="w-1/2 p-3 font-mono text-xs border-r resize-none bg-slate-900 text-slate-100" spellcheck="false"><style>
+  h2 { color: #059669; font-family: sans-serif; }
+  p { color: #475569; font-family: sans-serif; }
+</style>
+<h2>Documento WordCSS</h2>
+<p>Edite este HTML e CSS em tempo real.</p></textarea>
+                        <div id="wordcssPreview_${winId}" class="w-1/2 p-4 bg-white overflow-y-auto"></div>
+                    </div>
+                </div>
+            `;
+        }
+        function setupWordCSS(winId) { renderWordCSS(winId); }
+        function renderWordCSS(winId) {
+            const text = document.getElementById(`wordcssArea_${winId}`).value;
+            document.getElementById(`wordcssPreview_${winId}`).innerHTML = text;
+        }
+
+        function renderCalcHTML(winId) {
+            return `
+                <div class="calc-body">
+                    <div class="calc-display" id="calcDisplay_${winId}">0</div>
+                    <div class="calc-grid">
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '7')">7</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '8')">8</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '9')">9</button>
+                        <button class="calc-btn op" onclick="calcAppend('${winId}', '/')">/</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '4')">4</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '5')">5</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '6')">6</button>
+                        <button class="calc-btn op" onclick="calcAppend('${winId}', '*')">*</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '1')">1</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '2')">2</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '3')">3</button>
+                        <button class="calc-btn op" onclick="calcAppend('${winId}', '-')">-</button>
+                        <button class="calc-btn" onclick="calcAppend('${winId}', '0')">0</button>
+                        <button class="calc-btn" onclick="calcClear('${winId}')" style="background:#ef4444;color:#fff;">C</button>
+                        <button class="calc-btn op" onclick="calcAppend('${winId}', '+')">+</button>
+                        <button class="calc-btn eq" onclick="calcEval('${winId}')">=</button>
+                    </div>
+                </div>
+            `;
+        }
+        function setupCalc(winId) {}
+        function calcAppend(winId, char) {
+            const disp = document.getElementById(`calcDisplay_${winId}`);
+            if (disp.textContent === '0') disp.textContent = char;
+            else disp.textContent += char;
+        }
+        function calcClear(winId) { document.getElementById(`calcDisplay_${winId}`).textContent = '0'; }
+        function calcEval(winId) {
+            const disp = document.getElementById(`calcDisplay_${winId}`);
+            try { disp.textContent = eval(disp.textContent); } catch { disp.textContent = 'Erro'; }
+        }
+
+        function renderPaintBoxHTML(winId) {
+            return `
+                <div class="flex flex-col h-full">
+                    <div class="p-2 bg-slate-100 border-b flex gap-3 items-center">
+                        <input type="color" id="paintColor_${winId}" value="#000000">
+                        <input type="range" id="paintSize_${winId}" min="1" max="30" value="4">
+                        <button id="clearPaintBtn_${winId}" class="px-3 py-1 bg-slate-200 text-xs font-semibold rounded hover:bg-slate-300">Limpar Tela</button>
+                    </div>
+                    <canvas id="paintCanvas_${winId}" class="flex-1 bg-white cursor-crosshair"></canvas>
+                </div>
+            `;
+        }
+        function setupPaintBox(winId) {
+            const canvas = document.getElementById(`paintCanvas_${winId}`);
+            const ctx = canvas.getContext('2d');
+            let painting = false;
+
+            const resizeCanvas = () => {
+                canvas.width = canvas.parentElement.clientWidth;
+                canvas.height = canvas.parentElement.clientHeight - 45;
+            };
+            setTimeout(resizeCanvas, 100);
+
+            canvas.onmousedown = () => painting = true;
+            canvas.onmouseup = () => { painting = false; ctx.beginPath(); };
+            canvas.onmousemove = (e) => {
+                if (!painting) return;
+                const rect = canvas.getBoundingClientRect();
+                ctx.lineWidth = document.getElementById(`paintSize_${winId}`).value;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = document.getElementById(`paintColor_${winId}`).value;
+                ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+            };
+
+            document.getElementById(`clearPaintBtn_${winId}`).onclick = () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            };
+        }
+
+        function setupTerminal(winId) {
+            const body = document.getElementById('termBody_' + winId);
+            body.innerHTML = '<div>htmOS Terminal [Leopard Edition Fixed]</div><div>Digite "help" para ver os comandos.</div>';
+            
+            const createInputLine = () => {
+                const line = document.createElement('div');
+                line.className = 'flex items-center gap-1 mt-1';
+                line.innerHTML = `<span class="term-prompt">htmOS:~$ </span><input type="text" class="term-input">`;
+                const input = line.querySelector('input');
+                
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        const cmd = input.value.trim();
+                        input.disabled = true;
+                        executeTerminalCmd(winId, cmd);
+                    }
+                });
+                
+                body.appendChild(line);
+                input.focus();
+                body.scrollTop = body.scrollHeight;
+            };
+
+            createInputLine();
+        }
+
+        function executeTerminalCmd(winId, cmd) {
+            const body = document.getElementById('termBody_' + winId);
+            const output = document.createElement('div');
+            output.className = 'text-xs my-1 text-slate-300';
+
+            const parts = cmd.split(' ');
+            const main = parts[0].toLowerCase();
+
+            switch (main) {
+                case 'help':
+                    output.textContent = 'Comandos disponíveis: help, ls, clear, date, whoami, photos, videos, reboot';
+                    break;
+                case 'ls':
+                    output.textContent = htmOS.iconData.map(a => a.name).join('  |  ');
+                    break;
+                case 'clear':
+                    body.innerHTML = '';
+                    break;
+                case 'date':
+                    output.textContent = new Date().toString();
+                    break;
+                case 'whoami':
+                    output.textContent = 'usuário@htmOS';
+                    break;
+                case 'photos':
+                    openIcon('photos');
+                    output.textContent = 'Abrindo Driver de Fotos...';
+                    break;
+                case 'videos':
+                    openIcon('videos');
+                    output.textContent = 'Abrindo Driver de Vídeos...';
+                    break;
+                case 'reboot':
+                    location.reload();
+                    break;
+                default:
+                    if (cmd) output.textContent = `Comando não encontrado: ${cmd}`;
+            }
+
+            if (main !== 'clear') body.appendChild(output);
+            
+            // re-append prompt line
+            const line = document.createElement('div');
+            line.className = 'flex items-center gap-1 mt-1';
+            line.innerHTML = `<span class="term-prompt">htmOS:~$ </span><input type="text" class="term-input">`;
+            const input = line.querySelector('input');
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const c = input.value.trim();
+                    input.disabled = true;
+                    executeTerminalCmd(winId, c);
+                }
+            });
+            body.appendChild(line);
+            input.focus();
+            body.scrollTop = body.scrollHeight;
+        }
+
+        function setupFinder(winId) {
+            const grid = document.getElementById('finderGrid_' + winId);
+            grid.innerHTML = '';
+
+            htmOS.iconData.forEach(icon => {
+                const item = document.createElement('div');
+                item.className = 'flex flex-col items-center p-3 rounded-lg hover:bg-slate-100 cursor-pointer transition text-center';
+                item.innerHTML = `
+                    <div class="text-3xl mb-1">${icon.icon}</div>
+                    <span class="text-xs font-semibold text-slate-700 truncate w-full">${icon.name}</span>
+                `;
+                item.ondblclick = () => openIcon(icon.id);
+                grid.appendChild(item);
+            });
+        }
+
+        // ==================== SYSTEM NAVIGATION & MENU BAR ====================
+        function setupMenuBar() {
+            // Dropdown triggers
+            document.querySelectorAll('.menu-item').forEach(item => {
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const menuKey = item.dataset.menu;
+                    const dropdown = document.getElementById(`dropdown-${menuKey}`);
+                    
+                    // Close all other dropdowns
+                    document.querySelectorAll('.dropdown').forEach(d => {
+                        if (d !== dropdown) d.classList.remove('show');
+                    });
+
+                    if (dropdown) dropdown.classList.toggle('show');
+                });
+            });
+
+            document.addEventListener('click', () => {
+                document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
+            });
+
+            // Action triggers
+            document.querySelectorAll('.dropdown-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const action = item.dataset.action;
+                    handleMenuAction(action);
+                });
+            });
+        }
+
+        function handleMenuAction(action) {
+            switch(action) {
+                case 'new-app': openIcon('repository'); break;
+                case 'close-active': 
+                    if (htmOS.windows.length) closeWindow(htmOS.windows[htmOS.windows.length - 1].winId); 
+                    break;
+                case 'restart': location.reload(); break;
+                case 'shutdown': 
+                    showOSModal({
+                        title: 'Desligar htmOS',
+                        icon: '⏻',
+                        bodyHTML: 'Deseja realmente desligar o htmOS?',
+                        confirmText: 'Desligar',
+                        onConfirm: () => {
+                            document.body.innerHTML = `
+                                <div class="fixed inset-0 bg-black text-white flex flex-col items-center justify-center cursor-pointer" onclick="location.reload()">
+                                    <div class="text-6xl mb-4">⏻</div>
+                                    <p class="text-lg font-semibold">O htmOS foi desligado.</p>
+                                    <p class="text-xs text-slate-500 mt-2">Clique em qualquer lugar para reiniciar.</p>
+                                </div>
+                            `;
+                        }
+                    });
+                    break;
+                case 'refresh-desktop': renderDesktopIcons(); renderDock(); break;
+                case 'toggle-dock': 
+                    htmOS.dockVisible = !htmOS.dockVisible; 
+                    renderDock(); 
+                    break;
+                case 'open-settings': openIcon('settings'); break;
+                case 'open-photos': openIcon('photos'); break;
+                case 'open-videos': openIcon('videos'); break;
+                case 'open-terminal': openIcon('terminal'); break;
+                case 'open-finder': openIcon('finder'); break;
+                case 'open-repository': openIcon('repository'); break;
+                case 'minimize-all': htmOS.windows.forEach(w => minimizeWindow(w.winId)); break;
+                case 'maximize-all': htmOS.windows.forEach(w => maximizeWindow(w.winId)); break;
+                case 'close-all': [...htmOS.windows].forEach(w => closeWindow(w.winId)); break;
+                case 'about':
+                    showOSModal({
+                        title: 'Sobre o htmOS',
+                        icon: '🔶',
+                        bodyHTML: `
+                            <div class="text-center space-y-2">
+                                <h2 class="font-bold text-lg text-slate-800">htmOS v${htmOS.version}</h2>
+                                <p class="text-xs text-slate-500">${htmOS.build}</p>
+                                <p class="text-xs text-slate-600">Sistema Operacional em HTML5, CSS3 e JS com suporte completo a Embeds, Driver de Fotos e Vídeos.</p>
+                            </div>
+                        `,
+                        showCancel: false
+                    });
+                    break;
+            }
+        }
+
+        // ==================== SYSTEM BOOT ====================
+        window.addEventListener('DOMContentLoaded', async () => {
+            loadIcons();
+            
+            // Restore wallpaper
+            const savedWp = Storage.get('wallpaper', 'gradient1');
+            setWallpaper(savedWp);
+
+            setupContextMenu();
+            setupMenuBar();
+            
+            setInterval(updateClock, 1000);
+            updateClock();
+
+            renderDesktopIcons();
+            renderDock();
+
+            // Deselect icons when clicking desktop background
+            document.getElementById('desktop').addEventListener('click', deselectAllIcons);
+
+            await bootSequence();
+        });
+    </script>
+</body>
+</html>
