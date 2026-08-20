@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laskerum OS Arch Edition</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter & Fira Code -->
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #0d0f18;
+            color: #e2e8f0;
+            height: 100vh;
+            width: 100vw;
+            margin: 0;
+            padding: 0;
+        }
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #38bdf8;
+        }
+        
+        /* Arch Neon Desktop Background */
+        .desktop-bg {
+            background: radial-gradient(circle at 50% 30%, #172554 0%, #0f172a 60%, #020617 100%);
+            background-size: cover;
+            background-position: center;
+        }
+
+        /* Top Status Bar */
+        .top-bar {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.15);
+        }
+
+        /* Window Styling */
+        .app-window {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 20px rgba(56, 189, 248, 0.1);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .app-window.active-win {
+            border-color: rgba(56, 189, 248, 0.6);
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7), 0 0 25px rgba(56, 189, 248, 0.25);
+        }
+        .app-window.minimized {
+            transform: scale(0.8) translateY(100vh);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Dock Styling */
+        .dock-bar {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        .dock-item {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .dock-item:hover {
+            transform: translateY(-8px) scale(1.15);
+        }
+
+        /* Dropdown Menu */
+        .dropdown {
+            display: none;
+            position: absolute;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            z-index: 9999;
+            min-width: 220px;
+            padding: 6px;
+        }
+        .dropdown.show {
+            display: block;
+        }
+        .dropdown-item {
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #cbd5e1;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .dropdown-item:hover {
+            background: rgba(56, 189, 248, 0.2);
+            color: #38bdf8;
+        }
+        .dropdown-divider {
+            height: 1px;
+            background: rgba(255, 255, 255, 0.1);
+            margin: 4px 0;
+        }
+
+        .desktop-icon-item {
+            width: 86px;
+            height: 86px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 6px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.15s ease;
+        }
+        .desktop-icon-item:hover {
+            background: rgba(56, 189, 248, 0.12);
+            border-color: rgba(56, 189, 248, 0.3);
+        }
+        .desktop-icon-item.selected {
+            background: rgba(56, 189, 248, 0.25);
+            border-color: rgba(56, 189, 248, 0.6);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.2);
+        }
+    </style>
+</head>
+<body class="desktop-bg select-none h-screen w-screen overflow-hidden flex flex-col" oncontextmenu="openDesktopContextMenu(event)">
+
+    <header class="top-bar h-8 px-3 flex items-center justify-between text-xs font-mono z-50 text-slate-300">
+        <div class="flex items-center gap-3">
+            <button onclick="toggleLaskerumMenu(event)" class="flex items-center gap-2 hover:text-cyan-400 font-bold px-2 py-0.5 rounded transition hover:bg-slate-800">
+                <i class="fa-brands fa-archlinux text-cyan-400 text-sm"></i>
+                <span>Laskerum OS</span>
+            </button>
+            <span class="text-slate-600">|</span>
+            <span class="text-slate-400 text-[11px]" id="activeAppTitle">Desktop</span>
+        </div>
+
+        <div class="flex items-center gap-4 text-xs">
+            <!-- Mini Conky Stats -->
+            <div class="hidden sm:flex items-center gap-3 bg-slate-900/60 px-2.5 py-0.5 rounded border border-slate-800/80 text-[11px]">
+                <span class="text-cyan-400"><i class="fa-solid fa-microchip mr-1"></i><span id="topCpuUsage">12%</span></span>
+                <span class="text-emerald-400"><i class="fa-solid fa-memory mr-1"></i><span id="topRamUsage">1.8GB</span></span>
+            </div>
+            <div id="topClock" class="font-bold text-cyan-300">00:00:00</div>
+        </div>
+    </header>
+
+    <!-- Laskerum Start Dropdown Menu -->
+    <div class="dropdown" id="dropdown-laskerum" style="top: 36px; left: 10px;">
+        <div class="dropdown-item" onclick="openApp('finder')"><i class="fa-solid fa-folder text-cyan-400"></i> Gerenciador de Arquivos (VFS)</div>
+        <div class="dropdown-item" onclick="openApp('browser')"><i class="fa-solid fa-globe text-blue-400"></i> Navegador Web (NetNavigator)</div>
+        <div class="dropdown-item" onclick="openApp('floppy')"><i class="fa-solid fa-floppy-disk text-amber-400"></i> Drive de Disquete 3.5"</div>
+        <div class="dropdown-item" onclick="openApp('store')"><i class="fa-solid fa-store text-purple-400"></i> Laskerum App Store & Canvas</div>
+        <div class="dropdown-item" onclick="openApp('terminal')"><i class="fa-solid fa-terminal text-emerald-400"></i> Terminal JS & DevTools</div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item" onclick="openApp('notepad')"><i class="fa-solid fa-file-lines text-sky-400"></i> Notepad Text Editor</div>
+        <div class="dropdown-item" onclick="openApp('editor')"><i class="fa-solid fa-code text-teal-400"></i> Live HTML/JS Editor</div>
+        <div class="dropdown-item" onclick="openApp('office')"><i class="fa-solid fa-briefcase text-yellow-400"></i> Pacote Office Studio</div>
+        <div class="dropdown-item" onclick="openApp('paintbox')"><i class="fa-solid fa-palette text-pink-400"></i> PaintBox v2</div>
+        <div class="dropdown-item" onclick="openApp('paintpixel')"><i class="fa-solid fa-cubes text-purple-400"></i> PaintPixel 1.1</div>
+        <div class="dropdown-item" onclick="openApp('piano')"><i class="fa-solid fa-music text-indigo-400"></i> Piano Sintetizador</div>
+        <div class="dropdown-item" onclick="openApp('dj')"><i class="fa-solid fa-compact-disc text-red-400"></i> Virtual DJ Studio</div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item" onclick="openApp('settings')"><i class="fa-solid fa-gear text-slate-400"></i> Configurações & System</div>
+        <div class="dropdown-item" onclick="location.reload()"><i class="fa-solid fa-rotate-right text-orange-400"></i> Reiniciar OS</div>
+    </div>
+
+    <!-- Main Desktop Space -->
+    <main class="flex-1 relative p-4 overflow-hidden" id="desktopContainer" onclick="closeDropdowns(); deselectDesktopIcons();">
+
+        <div class="flex flex-col flex-wrap h-[calc(100vh-100px)] gap-2 content-start select-none z-10" id="desktopIcons">
+            <!-- Icons generated dynamically by JS -->
+        </div>
+
+        <!-- Desktop Context Menu -->
+        <div class="dropdown" id="desktopContextMenu">
+            <div class="dropdown-item" onclick="openApp('finder')"><i class="fa-solid fa-folder-open text-cyan-400"></i> Abrir Gerenciador de Arquivos</div>
+            <div class="dropdown-item" onclick="createDesktopFolder()"><i class="fa-solid fa-folder-plus text-emerald-400"></i> Nova Pasta na Área de Trabalho</div>
+            <div class="dropdown-item" onclick="createDesktopFile()"><i class="fa-solid fa-file-circle-plus text-amber-400"></i> Novo Arquivo de Texto</div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item" onclick="populateDesktop()"><i class="fa-solid fa-rotate text-blue-400"></i> Organizar Ícones</div>
+            <div class="dropdown-item" onclick="openApp('settings')"><i class="fa-solid fa-gear text-slate-400"></i> Configurações do OS</div>
+        </div>
+
+        <!-- Conky Widgets Overlay (Right side) -->
+        <aside class="absolute right-4 top-4 w-64 bg-slate-950/70 border border-slate-800/80 rounded-2xl p-4 backdrop-filter backdrop-blur-md font-mono text-xs shadow-2xl pointer-events-none hidden lg:block">
+            <div class="flex items-center gap-2 text-cyan-400 font-bold border-b border-slate-800 pb-2 mb-3">
+                <i class="fa-brands fa-archlinux text-lg"></i>
+                <span>CONKY SYSTEM MONITOR</span>
+            </div>
+
+            <!-- CPU Graph Canvas -->
+            <div class="mb-3">
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span>CPU ARCH CORE</span>
+                    <span id="conkyCpuText" class="text-cyan-400 font-bold">12%</span>
+                </div>
+                <canvas id="cpuGraphCanvas" width="220" height="40" class="w-full h-10 bg-slate-900/90 rounded border border-slate-800"></canvas>
+            </div>
+
+            <!-- RAM Usage Bar -->
+            <div class="mb-3">
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span>RAM MEMORY</span>
+                    <span id="conkyRamText" class="text-emerald-400 font-bold">1.8GB / 8.0GB</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                    <div id="conkyRamBar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 22%"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Windows Container -->
+        <div id="windowsArea" class="absolute inset-0 pointer-events-none"></div>
+    </main>
+
+    <!-- Bottom Dock Bar -->
+    <footer class="h-16 flex items-center justify-center p-2 z-50">
+        <div class="dock-bar px-4 py-2 rounded-2xl flex items-center gap-3" id="dockContainer">
+            <!-- Dock App Icons dynamically populated -->
+        </div>
+    </footer>
+
+    <!-- Custom OS Modal Dialog -->
+    <div id="osModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center hidden">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                <span id="modalIcon" class="text-2xl">⚡</span>
+                <h3 id="modalTitle" class="text-base font-bold text-cyan-400">Mensagem do Sistema</h3>
+            </div>
+            <div id="modalBody" class="text-xs text-slate-300 space-y-2"></div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="modalBtnCancel" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition">Cancelar</button>
+                <button id="modalBtnConfirm" class="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold transition">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== LASKERUM OS CORE STATE ====================
+        const Laskerum = {
+            version: '3.5.2 Arch',
+            booted: false,
+            windows: [],
+            zCounter: 100,
+            selectedIcon: null,
+            wallpaper: 'arch-dark',
+            vfs: {}, // Virtual File System Object
+            floppyDisk: null
+        };
+
+        // ==================== VIRTUAL FILE SYSTEM (VFS) ENGINE ====================
+        const VFS = {
+            init() {
+                const stored = localStorage.getItem('Laskerum_VFS');
+                if (stored) {
+                    try {
+                        Laskerum.vfs = JSON.parse(stored);
+                    } catch (e) {
+                        this.resetDefaults();
+                    }
+                } else {
+                    this.resetDefaults();
+                }
+            },
+            resetDefaults() {
+                Laskerum.vfs = {
+                    '/': { type: 'dir' },
+                    '/Desktop': { type: 'dir' },
+                    '/Desktop/Notas.txt': { type: 'file', content: 'Lembretes do Laskerum OS Arch Edition:\n1. Organizar arquivos no VFS\n2. Navegar usando o NetNavigator Portal' },
+                    '/Documents': { type: 'dir' },
+                    '/Documents/Projetos': { type: 'dir' },
+                    '/Downloads': { type: 'dir' },
+                    '/Games': { type: 'dir' },
+                    '/Pictures': { type: 'dir' },
+                    '/Documents/welcome.txt': { type: 'file', content: 'Bem-vindo ao Laskerum OS Arch Edition!\nSistema VFS 100% funcional com navegação de pastas, drive de disquete e navegador NetNavigator.' },
+                    '/Documents/Projetos/exemplo.html': { type: 'file', content: '<!DOCTYPE html>\n<html>\n<head>\n<style>\nbody { background:#0f172a; color:#38bdf8; font-family:sans-serif; text-align:center; padding-top:50px; }\nh1 { font-size:2rem; }\n</style>\n</head>\n<body>\n<h1>🚀 Laskerum VFS Canvas & HTML</h1>\n<p>Este arquivo HTML está rodando direto do Virtual File System!</p>\n</body>\n</html>' }
+                };
+                this.save();
+            },
+            save() {
+                localStorage.setItem('Laskerum_VFS', JSON.stringify(Laskerum.vfs));
+            },
+            writeFile(path, content) {
+                const cleanPath = this.normalizePath(path);
+                Laskerum.vfs[cleanPath] = { type: 'file', content: content, updated: Date.now() };
+                this.save();
+            },
+            mkdir(path) {
+                const cleanPath = this.normalizePath(path);
+                Laskerum.vfs[cleanPath] = { type: 'dir', created: Date.now() };
+                this.save();
+            },
+            readDir(dirPath) {
+                const targetDir = this.normalizePath(dirPath);
+                const prefix = targetDir === '/' ? '/' : targetDir + '/';
+                const items = [];
+
+                for (let key in Laskerum.vfs) {
+                    if (key === targetDir) continue;
+                    if (key.startsWith(prefix)) {
+                        const relative = key.substring(prefix.length);
+                        if (relative.length > 0 && !relative.includes('/')) {
+                            items.push({ name: relative, fullPath: key, ...Laskerum.vfs[key] });
+                        }
+                    }
+                }
+                return items.sort((a, b) => (b.type === 'dir' ? 1 : -1) || a.name.localeCompare(b.name));
+            },
+            deletePath(path) {
+                const target = this.normalizePath(path);
+                delete Laskerum.vfs[target];
+                const prefix = target + '/';
+                for (let key in Laskerum.vfs) {
+                    if (key.startsWith(prefix)) delete Laskerum.vfs[key];
+                }
+                this.save();
+            },
+            renamePath(oldPath, newName) {
+                const oldClean = this.normalizePath(oldPath);
+                const parent = this.getParentPath(oldClean);
+                const newClean = this.normalizePath((parent === '/' ? '' : parent) + '/' + newName);
+
+                if (Laskerum.vfs[oldClean]) {
+                    Laskerum.vfs[newClean] = Laskerum.vfs[oldClean];
+                    delete Laskerum.vfs[oldClean];
+
+                    const oldPrefix = oldClean + '/';
+                    for (let key in Laskerum.vfs) {
+                        if (key.startsWith(oldPrefix)) {
+                            const sub = key.substring(oldPrefix.length);
+                            Laskerum.vfs[newClean + '/' + sub] = Laskerum.vfs[key];
+                            delete Laskerum.vfs[key];
+                        }
+                    }
+                    this.save();
+                }
+            },
+            getParentPath(path) {
+                const clean = this.normalizePath(path);
+                if (clean === '/') return '/';
+                const parts = clean.split('/').filter(Boolean);
+                parts.pop();
+                return parts.length === 0 ? '/' : '/' + parts.join('/');
+            },
+            normalizePath(path) {
+                if (!path || path === '/') return '/';
+                const clean = path.replace(/\/+/g, '/');
+                return clean.endsWith('/') ? clean.slice(0, -1) : clean;
+            }
+        };
+
+        const systemApps = [
+            { id: 'finder', name: 'Arquivos (VFS)', icon: 'fa-folder', color: '#38bdf8', type: 'finder' },
+            { id: 'browser', name: 'Navegador Web', icon: 'fa-globe', color: '#2563eb', type: 'browser' },
+            { id: 'floppy', name: 'Drive Disquete', icon: 'fa-floppy-disk', color: '#d97706', type: 'floppy' },
+            { id: 'terminal', name: 'Terminal JS/Dev', icon: 'fa-terminal', color: '#10b981', type: 'terminal' },
+            { id: 'store', name: 'Loja & Canvas', icon: 'fa-store', color: '#8b5cf6', type: 'store' },
+            { id: 'notepad', name: 'Notepad Editor', icon: 'fa-file-lines', color: '#0ea5e9', type: 'notepad' },
+            { id: 'editor', name: 'Editor HTML', icon: 'fa-code', color: '#14b8a6', type: 'editor' },
+            { id: 'office', name: 'Pacote Office', icon: 'fa-briefcase', color: '#f59e0b', type: 'office' },
+            { id: 'paintbox', name: 'PaintBox v2', icon: 'fa-palette', color: '#ec4899', type: 'paintbox' },
+            { id: 'paintpixel', name: 'PaintPixel 1.1', icon: 'fa-cubes', color: '#a855f7', type: 'paintpixel' },
+            { id: 'piano', name: 'Piano Synth', icon: 'fa-music', color: '#6366f1', type: 'piano' },
+            { id: 'dj', name: 'Virtual DJ', icon: 'fa-compact-disc', color: '#ef4444', type: 'dj' },
+            { id: 'settings', name: 'Configurações', icon: 'fa-gear', color: '#64748b', type: 'settings' }
+        ];
+
+        const defaultDock = ['finder', 'browser', 'floppy', 'terminal', 'store', 'office', 'paintbox', 'dj', 'settings'];
+
+        function openApp(appId, customData = {}) {
+            const app = systemApps.find(a => a.id === appId) || customData;
+            if (!app) return;
+
+            const existingWin = Laskerum.windows.find(w => w.appId === appId && !customData.filePath);
+            if (existingWin) {
+                focusWindow(existingWin.winId);
+                if (existingWin.minimized) toggleMinimize(existingWin.winId);
+                return;
+            }
+
+            const winId = 'win_' + Date.now();
+            const winObj = {
+                winId,
+                appId: app.id || 'custom',
+                title: customData.title || app.name || 'Aplicativo',
+                icon: app.icon || 'fa-window-maximize',
+                color: app.color || '#38bdf8',
+                type: app.type || 'generic',
+                minimized: false,
+                maximized: false,
+                x: 60 + Laskerum.windows.length * 25,
+                y: 50 + Laskerum.windows.length * 20,
+                w: 780,
+                h: 520
+            };
+
+            Laskerum.windows.push(winObj);
+            renderWindowHTML(winObj, customData);
+            focusWindow(winId);
+            updateDock();
+        }
+
+        function renderWindowHTML(win, customData) {
+            const winEl = document.createElement('div');
+            winEl.id = win.winId;
+            winEl.className = 'app-window active-win pointer-events-auto';
+            winEl.style.left = win.x + 'px';
+            winEl.style.top = win.y + 'px';
+            winEl.style.width = win.w + 'px';
+            winEl.style.height = win.h + 'px';
+            winEl.style.zIndex = ++Laskerum.zCounter;
+
+            winEl.innerHTML = `
+                <div class="h-9 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between cursor-move select-none"
+                     onmousedown="startDragWindow(event, '${win.winId}')">
+                    <div class="flex items-center gap-2 text-xs font-semibold">
+                        <i class="fa-solid ${win.icon}" style="color: ${win.color}"></i>
+                        <span class="text-slate-200">${win.title}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5" onmousedown="event.stopPropagation()">
+                        <button onclick="toggleMinimize('${win.winId}')" class="w-3.5 h-3.5 rounded-full bg-amber-500 hover:bg-amber-400 flex items-center justify-center text-[8px] text-black"><i class="fa-solid fa-minus opacity-0 hover:opacity-100"></i></button>
+                        <button onclick="toggleMaximize('${win.winId}')" class="w-3.5 h-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 flex items-center justify-center text-[8px] text-black"><i class="fa-solid fa-expand opacity-0 hover:opacity-100"></i></button>
+                        <button onclick="closeWindow('${win.winId}')" class="w-3.5 h-3.5 rounded-full bg-rose-500 hover:bg-rose-400 flex items-center justify-center text-[8px] text-black"><i class="fa-solid fa-xmark opacity-0 hover:opacity-100"></i></button>
+                    </div>
+                </div>
+                <div class="flex-1 relative overflow-hidden bg-slate-950/90 text-slate-100" id="content_${win.winId}"></div>
+            `;
+
+            winEl.addEventListener('mousedown', () => focusWindow(win.winId));
+            document.getElementById('windowsArea').appendChild(winEl);
+
+            loadAppContent(win.winId, win, customData);
+        }
+
+        function focusWindow(winId) {
+            Laskerum.windows.forEach(w => {
+                const el = document.getElementById(w.winId);
+                if (el) {
+                    if (w.winId === winId) {
+                        el.classList.add('active-win');
+                        el.style.zIndex = ++Laskerum.zCounter;
+                        document.getElementById('activeAppTitle').textContent = w.title;
+                    } else {
+                        el.classList.remove('active-win');
+                    }
+                }
+            });
+        }
+
+        function closeWindow(winId) {
+            const el = document.getElementById(winId);
+            if (el) el.remove();
+            Laskerum.windows = Laskerum.windows.filter(w => w.winId !== winId);
+            updateDock();
+        }
+
+        function toggleMinimize(winId) {
+            const win = Laskerum.windows.find(w => w.winId === winId);
+            if (!win) return;
+            win.minimized = !win.minimized;
+            const el = document.getElementById(winId);
+            if (el) {
+                if (win.minimized) el.classList.add('minimized');
+                else el.classList.remove('minimized');
+            }
+        }
+
+        function toggleMaximize(winId) {
+            const win = Laskerum.windows.find(w => w.winId === winId);
+            const el = document.getElementById(winId);
+            if (!win || !el) return;
+
+            win.maximized = !win.maximized;
+            if (win.maximized) {
+                win.prevRect = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+                el.style.left = '0px';
+                el.style.top = '0px';
+                el.style.width = '100%';
+                el.style.height = 'calc(100vh - 64px)';
+            } else if (win.prevRect) {
+                el.style.left = win.prevRect.x + 'px';
+                el.style.top = win.prevRect.y + 'px';
+                el.style.width = win.prevRect.w + 'px';
+                el.style.height = win.prevRect.h + 'px';
+            }
+        }
+
+        let dragTarget = null, dragOffset = { x: 0, y: 0 };
+        function startDragWindow(e, winId) {
+            dragTarget = document.getElementById(winId);
+            if (!dragTarget) return;
+            focusWindow(winId);
+            dragOffset.x = e.clientX - dragTarget.offsetLeft;
+            dragOffset.y = e.clientY - dragTarget.offsetTop;
+
+            document.addEventListener('mousemove', onDragWindow);
+            document.addEventListener('mouseup', stopDragWindow);
+        }
+
+        function onDragWindow(e) {
+            if (!dragTarget) return;
+            dragTarget.style.left = Math.max(0, e.clientX - dragOffset.x) + 'px';
+            dragTarget.style.top = Math.max(0, e.clientY - dragOffset.y) + 'px';
+        }
+
+        function stopDragWindow() {
+            dragTarget = null;
+            document.removeEventListener('mousemove', onDragWindow);
+            document.removeEventListener('mouseup', stopDragWindow);
+        }
+
+        function loadAppContent(winId, win, customData) {
+            const el = document.getElementById(`content_${winId}`);
+
+            switch (win.type) {
+                case 'finder': renderFinder(el, '/'); break;
+                case 'browser': renderBrowser(el); break;
+                case 'floppy': renderFloppyDrive(el); break;
+                case 'terminal': renderTerminal(el, winId); break;
+                case 'store': renderStore(el); break;
+                case 'notepad': renderNotepad(el, customData.filePath || '/Documents/welcome.txt'); break;
+                case 'editor': renderHTMLEditor(el); break;
+                case 'office': renderOfficeSuite(el); break;
+                case 'paintbox': renderPaintBox(el); break;
+                case 'paintpixel': renderPaintPixel(el); break;
+                case 'piano': renderPiano(el); break;
+                case 'dj': renderDJVirtual(el); break;
+                case 'settings': renderSettings(el); break;
+                default: el.innerHTML = `<div class="p-6 text-slate-400 font-mono text-xs">Aplicativo Laskerum carregado com sucesso.</div>`;
+            }
+        }
+
+        function renderFinder(container, currentPath = '/') {
+            const normPath = VFS.normalizePath(currentPath);
+            const items = VFS.readDir(normPath);
+            const parentPath = VFS.getParentPath(normPath);
+            const pathSegments = normPath === '/' ? [] : normPath.split('/').filter(Boolean);
+
+            container.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 font-sans">
+                    <div class="flex items-center gap-2 p-2 bg-slate-900 border-b border-slate-800 text-xs flex-wrap">
+                        ${normPath !== '/' ? `
+                            <button id="vfsBtnBack" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-cyan-400 font-bold rounded flex items-center gap-1 transition">
+                                <i class="fa-solid fa-arrow-up"></i> Voltar
+                            </button>
+                        ` : ''}
+                        <div class="flex items-center gap-1 bg-slate-950 px-3 py-1 rounded border border-slate-800 flex-1 overflow-x-auto font-mono text-[11px]" id="vfsBreadcrumbs">
+                            <span class="text-cyan-400 font-bold cursor-pointer hover:underline vfs-breadcrumb-link" data-path="/">/ (Raiz)</span>
+                            ${pathSegments.map((seg, idx) => {
+                                const sub = '/' + pathSegments.slice(0, idx + 1).join('/');
+                                return `<span class="text-slate-600">/</span><span class="text-slate-200 cursor-pointer hover:underline vfs-breadcrumb-link" data-path="${sub}">${seg}</span>`;
+                            }).join('')}
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button id="vfsBtnMkdir" class="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded transition text-xs flex items-center gap-1">
+                                <i class="fa-solid fa-folder-plus"></i> Nova Pasta
+                            </button>
+                            <button id="vfsBtnNewFile" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded transition text-xs flex items-center gap-1">
+                                <i class="fa-solid fa-file-circle-plus"></i> Novo Arquivo
+                            </button>
+                            <label class="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded cursor-pointer transition text-xs flex items-center gap-1">
+                                <i class="fa-solid fa-upload"></i> Enviar do PC
+                                <input type="file" id="vfsFileInput" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 p-4 overflow-y-auto flex-1 content-start" id="vfsGrid">
+                        ${items.length === 0 ? `
+                            <div class="col-span-full py-12 text-center text-slate-500 text-xs font-mono">
+                                📂 Pasta vazia. Crie um arquivo ou faça upload do seu computador.
+                            </div>
+                        ` : ''}
+
+                        ${items.map(item => {
+                            const isDir = item.type === 'dir';
+                            const ext = item.name.split('.').pop().toLowerCase();
+                            let icon = isDir ? 'fa-folder text-cyan-400' : 'fa-file-lines text-slate-300';
+                            if (ext === 'html' || ext === 'htm') icon = 'fa-globe text-blue-400';
+                            else if (ext === 'js' || ext === 'ts') icon = 'fa-code text-emerald-400';
+                            else if (['png','jpg','svg'].includes(ext)) icon = 'fa-image text-pink-400';
+
+                            return `
+                                <div class="relative group p-3 bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/60 rounded-xl flex flex-col items-center justify-between transition cursor-pointer text-center select-none vfs-item-card"
+                                     data-path="${item.fullPath}" data-type="${item.type}">
+                                    <div class="text-3xl my-2 group-hover:scale-110 transition-transform">
+                                        <i class="fa-solid ${icon}"></i>
+                                    </div>
+                                    <span class="text-xs font-medium text-slate-200 truncate w-full px-1" title="${item.name}">${item.name}</span>
+                                    <div class="mt-2 pt-2 border-t border-slate-800/80 w-full flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        ${!isDir ? `<button class="p-1 hover:bg-cyan-900/50 rounded text-cyan-400 text-xs vfs-btn-download" data-path="${item.fullPath}" title="Baixar"><i class="fa-solid fa-download"></i></button>` : ''}
+                                        <button class="p-1 hover:bg-amber-900/50 rounded text-amber-400 text-xs vfs-btn-rename" data-path="${item.fullPath}" data-name="${item.name}" title="Renomear"><i class="fa-solid fa-pen"></i></button>
+                                        <button class="p-1 hover:bg-rose-900/50 rounded text-rose-400 text-xs vfs-btn-delete" data-path="${item.fullPath}" title="Excluir"><i class="fa-solid fa-trash"></i></button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+
+            const backBtn = container.querySelector('#vfsBtnBack');
+            if (backBtn) backBtn.onclick = () => renderFinder(container, parentPath);
+
+            container.querySelectorAll('.vfs-breadcrumb-link').forEach(el => {
+                el.onclick = () => renderFinder(container, el.dataset.path);
+            });
+
+            const mkdirBtn = container.querySelector('#vfsBtnMkdir');
+            if (mkdirBtn) {
+                mkdirBtn.onclick = () => {
+                    showOSModal({
+                        title: 'Nova Pasta', icon: '📁',
+                        bodyHTML: `<input type="text" id="vfsMkdirInput" placeholder="Nome da pasta" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded text-xs text-white outline-none">`,
+                        onConfirm: () => {
+                            const name = document.getElementById('vfsMkdirInput').value.trim();
+                            if (name) {
+                                VFS.mkdir((normPath === '/' ? '' : normPath) + '/' + name);
+                                renderFinder(container, normPath);
+                            }
+                        }
+                    });
+                };
+            }
+
+            const newFileBtn = container.querySelector('#vfsBtnNewFile');
+            if (newFileBtn) {
+                newFileBtn.onclick = () => {
+                    showOSModal({
+                        title: 'Novo Arquivo', icon: '📄',
+                        bodyHTML: `<input type="text" id="vfsFileInputName" placeholder="exemplo.txt ou app.html" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded text-xs text-white outline-none">`,
+                        onConfirm: () => {
+                            const name = document.getElementById('vfsFileInputName').value.trim();
+                            if (name) {
+                                VFS.writeFile((normPath === '/' ? '' : normPath) + '/' + name, '');
+                                renderFinder(container, normPath);
+                            }
+                        }
+                    });
+                };
+            }
+
+            const uploadInput = container.querySelector('#vfsFileInput');
+            if (uploadInput) {
+                uploadInput.onchange = (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (evt) => {
+                        VFS.writeFile((normPath === '/' ? '' : normPath) + '/' + file.name, evt.target.result);
+                        renderFinder(container, normPath);
+                    };
+                    reader.readAsText(file);
+                };
+            }
+
+            container.querySelectorAll('.vfs-item-card').forEach(card => {
+                card.ondblclick = () => {
+                    const path = card.dataset.path;
+                    const type = card.dataset.type;
+                    if (type === 'dir') {
+                        renderFinder(container, path);
+                    } else {
+                        const ext = path.split('.').pop().toLowerCase();
+                        if (ext === 'html' || ext === 'htm') {
+                            openApp('browser');
+                            setTimeout(() => navigateBrowser('vfs:' + path), 200);
+                        } else {
+                            openApp('notepad', { filePath: path });
+                        }
+                    }
+                };
+            });
+
+            container.querySelectorAll('.vfs-btn-download').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    const item = Laskerum.vfs[btn.dataset.path];
+                    if (!item) return;
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(new Blob([item.content], { type: 'text/plain' }));
+                    a.download = btn.dataset.path.split('/').pop();
+                    a.click();
+                };
+            });
+
+            container.querySelectorAll('.vfs-btn-rename').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    const oldPath = btn.dataset.path;
+                    const oldName = btn.dataset.name;
+                    showOSModal({
+                        title: 'Renomear Item', icon: '✏️',
+                        bodyHTML: `<input type="text" id="renameInput" value="${oldName}" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded text-xs text-white">`,
+                        onConfirm: () => {
+                            const newName = document.getElementById('renameInput').value.trim();
+                            if (newName && newName !== oldName) {
+                                VFS.renamePath(oldPath, newName);
+                                renderFinder(container, normPath);
+                            }
+                        }
+                    });
+                };
+            });
+
+            container.querySelectorAll('.vfs-btn-delete').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    const path = btn.dataset.path;
+                    showOSModal({
+                        title: 'Excluir Item', icon: '🗑️',
+                        bodyHTML: `Tem certeza que deseja excluir <b>${path.split('/').pop()}</b>?`,
+                        onConfirm: () => {
+                            VFS.deletePath(path);
+                            renderFinder(container, normPath);
+                        }
+                    });
+                };
+            });
+        }
+
+        function renderFloppyDrive(container) {
+            const disk = Laskerum.floppyDisk;
+
+            container.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 p-4 font-sans overflow-hidden">
+                    <div class="bg-slate-900 border border-amber-900/50 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4 mb-4 shadow-xl">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 rounded-lg bg-amber-900/30 border border-amber-500/40 flex items-center justify-center text-2xl text-amber-400">
+                                <i class="fa-solid fa-floppy-disk"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-amber-400">Drive A: Disquete 3.5" (1.44 MB)</h3>
+                                <p class="text-xs text-slate-400" id="floppyStatusText">
+                                    ${disk ? `Mídia Montada: <span class="text-emerald-400 font-bold">${disk.name}</span> (${disk.size} KB)` : 'Nenhum disquete inserido.'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <label class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg text-xs cursor-pointer transition flex items-center gap-1.5 shadow">
+                                <i class="fa-solid fa-file-import"></i> Inserir Disquete (PC)
+                                <input type="file" id="floppyFileInput" accept=".html,.htm,.js,.txt" class="hidden">
+                            </label>
+
+                            ${disk ? `
+                                <button id="floppyBtnEject" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-rose-400 border border-rose-900/50 font-semibold rounded-lg text-xs transition">
+                                    <i class="fa-solid fa-eject"></i> Ejetar
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <div class="flex-1 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col relative" id="floppyFrameWrapper">
+                        ${disk ? `
+                            <div class="bg-slate-950 px-3 py-1.5 border-b border-slate-800 flex items-center justify-between text-xs">
+                                <span class="text-slate-400 font-mono">Renderizando: <b class="text-cyan-400">${disk.name}</b></span>
+                                <div class="flex items-center gap-2">
+                                    <button id="floppyBtnFullscreen" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold rounded transition flex items-center gap-1">
+                                        <i class="fa-solid fa-expand"></i> Tela Cheia
+                                    </button>
+                                    <button id="floppyBtnSaveVFS" class="px-2.5 py-1 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold rounded transition flex items-center gap-1">
+                                        <i class="fa-solid fa-save"></i> Salvar no VFS (.html)
+                                    </button>
+                                </div>
+                            </div>
+                            <iframe id="floppyFrame" class="w-full flex-1 bg-white border-0" allow="fullscreen"></iframe>
+                        ` : `
+                            <div class="flex flex-col items-center justify-center flex-1 text-center p-8 text-slate-500">
+                                <i class="fa-solid fa-floppy-disk text-6xl mb-3 opacity-30 text-amber-500"></i>
+                                <h4 class="text-sm font-bold text-slate-300 mb-1">Aguardando Mídia em Disquete</h4>
+                                <p class="text-xs max-w-md text-slate-500 mb-4">
+                                    Clique em <b>"Inserir Disquete (PC)"</b> acima para carregar qualquer código HTML ou Canvas direto do seu computador.
+                                </p>
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+
+            const floppyInput = container.querySelector('#floppyFileInput');
+            if (floppyInput) {
+                floppyInput.onchange = (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (evt) => {
+                        Laskerum.floppyDisk = {
+                            name: file.name,
+                            size: (file.size / 1024).toFixed(1),
+                            content: evt.target.result
+                        };
+                        renderFloppyDrive(container);
+                    };
+                    reader.readAsText(file);
+                };
+            }
+
+            const ejectBtn = container.querySelector('#floppyBtnEject');
+            if (ejectBtn) {
+                ejectBtn.onclick = () => {
+                    Laskerum.floppyDisk = null;
+                    renderFloppyDrive(container);
+                };
+            }
+
+            const saveVfsBtn = container.querySelector('#floppyBtnSaveVFS');
+            if (saveVfsBtn && disk) {
+                saveVfsBtn.onclick = () => {
+                    let fileName = disk.name;
+                    if (!/\.(html|htm)$/i.test(fileName)) {
+                        fileName = fileName.replace(/\.[^/.]+$/, "") + '.html';
+                        if (!fileName.endsWith('.html')) fileName += '.html';
+                    }
+                    VFS.writeFile('/Desktop/' + fileName, disk.content);
+                    showOSModal({ title: 'Salvo no VFS', icon: '💾', bodyHTML: `Arquivo salvo com sucesso na Área de Trabalho como <b>/Desktop/${fileName}</b>! Pronto para rodar jogos/canvas.` });
+                    populateDesktop();
+                };
+            }
+
+            const fullscreenBtn = container.querySelector('#floppyBtnFullscreen');
+            const floppyFrame = container.querySelector('#floppyFrame');
+            if (fullscreenBtn && floppyFrame) {
+                fullscreenBtn.onclick = () => {
+                    if (floppyFrame.requestFullscreen) {
+                        floppyFrame.requestFullscreen();
+                    } else if (floppyFrame.webkitRequestFullscreen) {
+                        floppyFrame.webkitRequestFullscreen();
+                    } else if (floppyFrame.msRequestFullscreen) {
+                        floppyFrame.msRequestFullscreen();
+                    }
+                };
+            }
+
+            if (floppyFrame && disk) {
+                floppyFrame.srcdoc = disk.content;
+            }
+        }
+
+        function renderBrowser(container) {
+            container.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 font-sans">
+                    <div class="flex items-center gap-2 p-2 bg-slate-900 border-b border-slate-800 text-xs">
+                        <button id="browserHome" title="Página Inicial" class="p-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded transition"><i class="fa-solid fa-house"></i></button>
+                        <button id="browserReload" title="Recarregar" class="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded transition"><i class="fa-solid fa-rotate-right"></i></button>
+
+                        <div class="flex-1 flex items-center bg-slate-950 border border-slate-800 rounded-lg px-3 py-1 focus-within:border-cyan-500 transition">
+                            <i class="fa-solid fa-lock text-emerald-400 mr-2 text-[10px]"></i>
+                            <input type="text" id="browserUrlInput" value="laskerum://start" 
+                                   placeholder="Digite um termo para pesquisar ou URL (ex: wikipedia.org)..." 
+                                   class="w-full bg-transparent text-xs text-white outline-none font-mono">
+                        </div>
+
+                        <button id="browserGo" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg text-xs transition flex items-center gap-1">
+                            <i class="fa-solid fa-magnifying-glass text-[10px]"></i> Ir
+                        </button>
+                        <button id="browserOpenExternal" title="Abrir em Nova Aba Externa" class="p-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 rounded transition"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+                    </div>
+
+                    <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-900/80 border-b border-slate-800 text-[11px] overflow-x-auto">
+                        <span class="text-slate-500 font-bold uppercase text-[9px]">Favoritos:</span>
+                        <button class="browser-bookmark px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700/50 flex items-center gap-1" data-url="laskerum://start">🚀 Portal NetNavigator</button>
+                        <button class="browser-bookmark px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700/50 flex items-center gap-1" data-url="https://pt.m.wikipedia.org">📚 Wikipédia</button>
+                        <button class="browser-bookmark px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700/50 flex items-center gap-1" data-url="vfs:/Documents/Projetos/exemplo.html">📁 Exemplo VFS</button>
+                    </div>
+
+                    <div class="flex-1 bg-slate-900 relative overflow-hidden">
+                        <iframe id="browserIFrame" class="w-full h-full border-0 bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+                    </div>
+                </div>
+            `;
+
+            const urlInput = container.querySelector('#browserUrlInput');
+            const iframe = container.querySelector('#browserIFrame');
+
+            const renderSearchResults = (query) => {
+                iframe.removeAttribute('src');
+                iframe.srcdoc = `
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <meta charset="UTF-8">
+                        <script src="https://cdn.tailwindcss.com"><\/script>
+                        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+                        <style>
+                            body { background: #0b0f19; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+                        </style>
+                    </head>
+                    <body class="p-6 max-w-4xl mx-auto">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-4 mb-6">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-xl">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                </div>
+                                <div>
+                                    <h1 class="text-base font-bold text-white">Resultados da Busca</h1>
+                                    <p class="text-xs text-cyan-400 font-mono">Laskerum Search API: "${query}"</p>
+                                </div>
+                            </div>
+                            <a href="https://duckduckgo.com/?q=${encodeURIComponent(query)}" target="_blank" class="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 rounded-lg text-xs font-medium transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir no DuckDuckGo Externa
+                            </a>
+                        </div>
+
+                        <div id="searchResultsList" class="space-y-4">
+                            <div class="text-xs text-slate-400 flex items-center gap-2">
+                                <i class="fa-solid fa-spinner fa-spin text-cyan-400"></i> Consultando base de conhecimento...
+                            </div>
+                        </div>
+
+                        <script>
+                            async function fetchResults() {
+                                const q = ${JSON.stringify(query)};
+                                const container = document.getElementById('searchResultsList');
+                                container.innerHTML = '';
+
+                                try {
+                                    // Fetch DuckDuckGo Instant Answer API
+                                    const ddgRes = await fetch('https://api.duckduckgo.com/?q=' + encodeURIComponent(q) + '&format=json&origin=*');
+                                    const ddgData = await ddgRes.json();
+
+                                    // Fetch Wikipedia Search API
+                                    const wikiRes = await fetch('https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&origin=*');
+                                    const wikiData = await wikiRes.json();
+
+                                    let hasItems = false;
+
+                                    if (ddgData.AbstractText) {
+                                        hasItems = true;
+                                        container.innerHTML += \`
+                                            <div class="p-4 bg-slate-900 border border-cyan-500/30 rounded-xl space-y-2">
+                                                <div class="flex items-center gap-2 text-cyan-400 text-xs font-semibold">
+                                                    <i class="fa-solid fa-bolt"></i> Resumo Instantâneo (DuckDuckGo)
+                                                </div>
+                                                <h3 class="text-sm font-bold text-white">\${ddgData.Heading || q}</h3>
+                                                <p class="text-xs text-slate-300 leading-relaxed">\${ddgData.AbstractText}</p>
+                                                \${ddgData.AbstractURL ? \`<a href="\${ddgData.AbstractURL}" target="_blank" class="text-[11px] text-cyan-400 hover:underline inline-flex items-center gap-1 mt-1"><i class="fa-solid fa-link"></i> Fonte Oficial ↗</a>\` : ''}
+                                            </div>
+                                        \`;
+                                    }
+
+                                    if (wikiData.query && wikiData.query.search && wikiData.query.search.length > 0) {
+                                        hasItems = true;
+                                        wikiData.query.search.forEach(item => {
+                                            const wikiUrl = 'https://pt.m.wikipedia.org/wiki/' + encodeURIComponent(item.title.replace(/ /g, '_'));
+                                            container.innerHTML += \`
+                                                <div class="p-4 bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl space-y-1 transition">
+                                                    <a href="\${wikiUrl}" class="text-sm font-bold text-cyan-400 hover:underline block">\${item.title}</a>
+                                                    <p class="text-xs text-slate-400 leading-normal">\${item.snippet.replace(/<\/?[^>]+(>|$)/g, "")}...</p>
+                                                    <div class="pt-1 flex items-center gap-3 text-[11px]">
+                                                        <a href="\${wikiUrl}" class="text-emerald-400 hover:underline font-medium"><i class="fa-solid fa-book-open mr-1"></i> Ler na Wikipédia</a>
+                                                    </div>
+                                                </div>
+                                            \`;
+                                        });
+                                    }
+
+                                    if (!hasItems) {
+                                        container.innerHTML = \`
+                                            <div class="p-6 bg-slate-900 border border-slate-800 rounded-xl text-center space-y-3">
+                                                <p class="text-xs text-slate-400">Nenhum resultado de enciclopédia encontrado diretamente para "<b>\${q}</b>".</p>
+                                                <a href="https://duckduckgo.com/?q=\${encodeURIComponent(q)}" target="_blank" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold inline-block transition">
+                                                    <i class="fa-solid fa-magnifying-glass mr-1"></i> Buscar no DuckDuckGo Externa
+                                                </a>
+                                            </div>
+                                        \`;
+                                    }
+                                } catch (e) {
+                                    container.innerHTML = \`
+                                        <div class="p-6 bg-slate-900 border border-slate-800 rounded-xl text-center space-y-3">
+                                            <p class="text-xs text-slate-300">Acesse a busca diretamente via DuckDuckGo:</p>
+                                            <a href="https://duckduckgo.com/?q=\${encodeURIComponent(q)}" target="_blank" class="px-4 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold inline-block">
+                                                Buscar "\${q}" na Web ↗
+                                            </a>
+                                        </div>
+                                    \`;
+                                }
+                            }
+                            fetchResults();
+                        <\/script>
+                    </body>
+                    </html>
+                `;
+            };
+
+            const renderStartPortal = () => {
+                iframe.removeAttribute('src');
+                iframe.srcdoc = `
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <meta charset="UTF-8">
+                        <script src="https://cdn.tailwindcss.com"><\/script>
+                        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+                        <style>
+                            body { background: #0b0f19; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+                        </style>
+                    </head>
+                    <body class="flex flex-col items-center justify-center min-h-screen p-6">
+                        <div class="max-w-xl w-full text-center space-y-6">
+                            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-3xl mb-2 shadow-lg shadow-cyan-500/10">
+                                <i class="fa-solid fa-globe"></i>
+                            </div>
+                            <div>
+                                <h1 class="text-2xl font-bold tracking-tight text-white">NetNavigator Portal</h1>
+                                <p class="text-xs text-slate-400 mt-1">Laskerum OS Integrated Web Engine</p>
+                            </div>
+
+                            <form id="portalSearchForm" class="flex items-center bg-slate-900 border border-slate-700 focus-within:border-cyan-400 rounded-xl p-1.5 shadow-2xl">
+                                <i class="fa-solid fa-magnifying-glass text-slate-400 ml-3 mr-2"></i>
+                                <input type="text" id="portalSearchInput" placeholder="Pesquisar na Web ou Wikipédia..." class="w-full bg-transparent text-sm text-white outline-none px-2 py-1.5">
+                                <button type="submit" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg transition">Pesquisar</button>
+                            </form>
+
+                            <div class="grid grid-cols-3 gap-3 pt-4 text-left">
+                                <a href="https://pt.m.wikipedia.org" class="p-3 bg-slate-900/80 border border-slate-800 hover:border-cyan-500/50 rounded-xl transition block group">
+                                    <div class="text-cyan-400 text-lg mb-1"><i class="fa-solid fa-book"></i></div>
+                                    <div class="text-xs font-semibold text-slate-200 group-hover:text-cyan-400">Wikipédia</div>
+                                    <div class="text-[10px] text-slate-500">Enciclopédia Livre</div>
+                                </a>
+                                <a href="https://archive.org" class="p-3 bg-slate-900/80 border border-slate-800 hover:border-cyan-500/50 rounded-xl transition block group">
+                                    <div class="text-purple-400 text-lg mb-1"><i class="fa-solid fa-vault"></i></div>
+                                    <div class="text-xs font-semibold text-slate-200 group-hover:text-purple-400">Internet Archive</div>
+                                    <div class="text-[10px] text-slate-500">Biblioteca Digital</div>
+                                </a>
+                                <div onclick="window.parent.postMessage({type:'open_vfs_demo'}, '*')" class="p-3 bg-slate-900/80 border border-slate-800 hover:border-cyan-500/50 rounded-xl transition cursor-pointer block group">
+                                    <div class="text-emerald-400 text-lg mb-1"><i class="fa-solid fa-folder"></i></div>
+                                    <div class="text-xs font-semibold text-slate-200 group-hover:text-emerald-400">Arquivos VFS</div>
+                                    <div class="text-[10px] text-slate-500">Documentos Locais</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <script>
+                            document.getElementById('portalSearchForm').onsubmit = (e) => {
+                                e.preventDefault();
+                                const query = document.getElementById('portalSearchInput').value.trim();
+                                if (query) {
+                                    window.parent.postMessage({ type: 'laskerum_search', query }, '*');
+                                }
+                            };
+                        <\/script>
+                    </body>
+                    </html>
+                `;
+                urlInput.value = 'laskerum://start';
+            };
+
+            const navigate = (targetUrl) => {
+                let target = targetUrl.trim();
+
+                if (!target || target === 'laskerum://start' || target === 'about:blank') {
+                    renderStartPortal();
+                    return;
+                }
+
+                if (target.startsWith('vfs:')) {
+                    const vfsPath = target.replace('vfs:', '');
+                    const item = Laskerum.vfs[vfsPath];
+                    if (item && item.content) {
+                        iframe.removeAttribute('src');
+                        iframe.srcdoc = item.content;
+                    } else {
+                        iframe.removeAttribute('src');
+                        iframe.srcdoc = `<body style="background:#090d16; color:#ef4444; font-family:sans-serif; text-align:center; padding-top:50px;"><h2>404 - Arquivo VFS não encontrado</h2><p style="color:#94a3b8">${vfsPath}</p></body>`;
+                    }
+                    urlInput.value = target;
+                    return;
+                }
+
+                if (!target.startsWith('http://') && !target.startsWith('https://')) {
+                    if (target.includes('.') && !target.includes(' ')) {
+                        target = 'https://' + target;
+                    } else {
+                        urlInput.value = 'search:' + target;
+                        renderSearchResults(target);
+                        return;
+                    }
+                }
+
+                if (target.includes('wikipedia.org') && !target.includes('.m.wikipedia.org')) {
+                    target = target.replace('pt.wikipedia.org', 'pt.m.wikipedia.org').replace('en.wikipedia.org', 'en.m.wikipedia.org');
+                }
+
+                iframe.removeAttribute('srcdoc');
+                iframe.src = target;
+                urlInput.value = target;
+            };
+
+            container.querySelector('#browserGo').onclick = () => navigate(urlInput.value);
+            urlInput.onkeydown = (e) => { if (e.key === 'Enter') navigate(urlInput.value); };
+            container.querySelector('#browserHome').onclick = () => renderStartPortal();
+            container.querySelector('#browserReload').onclick = () => {
+                if (iframe.srcdoc) iframe.srcdoc = iframe.srcdoc;
+                else if (iframe.src) iframe.src = iframe.src;
+            };
+
+            container.querySelector('#browserOpenExternal').onclick = () => {
+                const url = urlInput.value.startsWith('http') ? urlInput.value : 'https://duckduckgo.com';
+                window.open(url, '_blank');
+            };
+
+            container.querySelectorAll('.browser-bookmark').forEach(b => {
+                b.onclick = () => navigate(b.dataset.url);
+            });
+
+            window.addEventListener('message', (e) => {
+                if (e.data && e.data.type === 'laskerum_search') {
+                    urlInput.value = 'search:' + e.data.query;
+                    renderSearchResults(e.data.query);
+                }
+            });
+
+            renderStartPortal();
+        }
+
+        function navigateBrowser(url) {
+            const browserWin = Laskerum.windows.find(w => w.type === 'browser');
+            if (browserWin) {
+                const el = document.getElementById(`content_${browserWin.winId}`);
+                if (el) {
+                    const input = el.querySelector('#browserUrlInput');
+                    const btn = el.querySelector('#browserGo');
+                    if (input && btn) {
+                        input.value = url;
+                        btn.click();
+                    }
+                }
+            }
+        }
+
+        function renderNotepad(container, filePath) {
+            const item = Laskerum.vfs[filePath] || { content: '' };
+            container.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-900 font-mono">
+                    <div class="p-2 bg-slate-800 flex items-center justify-between border-b border-slate-700 text-xs">
+                        <span class="text-cyan-400 font-bold">${filePath}</span>
+                        <button id="notepadSave" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-semibold">
+                            <i class="fa-solid fa-save mr-1"></i> Salvar no VFS
+                        </button>
+                    </div>
+                    <textarea id="notepadArea" class="flex-1 p-4 bg-slate-950 text-slate-100 font-mono text-xs outline-none resize-none leading-relaxed">${item.content || ''}</textarea>
+                </div>
+            `;
+            container.querySelector('#notepadSave').onclick = () => {
+                const val = container.querySelector('#notepadArea').value;
+                VFS.writeFile(filePath, val);
+                showOSModal({ title: 'Arquivo Salvo', icon: '📝', bodyHTML: `Conteúdo salvo com sucesso em <b>${filePath}</b>!` });
+            };
+        }
+
+        function renderTerminal(container, winId) {
+            container.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 p-3 font-mono text-xs text-emerald-400">
+                    <div class="flex-1 overflow-y-auto space-y-1" id="termOutput">
+                        <div>Laskerum Linux Arch Edition Terminal [v3.5.2]</div>
+                        <div>Digite 'help' para comandos do sistema ou código JS para executar.</div>
+                        <div class="text-slate-500">--------------------------------------------------</div>
+                    </div>
+                    <div class="flex items-center gap-2 pt-2 border-t border-slate-800">
+                        <span class="text-cyan-400 font-bold">arch@laskerum:~$</span>
+                        <input type="text" id="termInput" class="flex-1 bg-transparent text-white outline-none font-mono text-xs">
+                    </div>
+                </div>
+            `;
+
+            const output = container.querySelector('#termOutput');
+            const input = container.querySelector('#termInput');
+
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter') {
+                    const cmd = input.value.trim();
+                    input.value = '';
+                    if (!cmd) return;
+
+                    const line = document.createElement('div');
+                    line.innerHTML = `<span class="text-cyan-400">arch@laskerum:~$</span> ${cmd}`;
+                    output.appendChild(line);
+
+                    if (cmd === 'clear') {
+                        output.innerHTML = '';
+                    } else if (cmd === 'help') {
+                        output.innerHTML += `<div class="text-slate-300">Comandos: help, ls, clear, sysinfo, vfs</div>`;
+                    } else if (cmd === 'sysinfo') {
+                        output.innerHTML += `<div class="text-cyan-300">OS: Laskerum Arch v3.5.2 | Storage: VFS Active</div>`;
+                    } else if (cmd === 'ls') {
+                        const files = Object.keys(Laskerum.vfs).join('  ');
+                        output.innerHTML += `<div class="text-amber-300">${files}</div>`;
+                    } else {
+                        try {
+                            const res = eval(cmd);
+                            output.innerHTML += `<div class="text-blue-300"><= ${res}</div>`;
+                        } catch (err) {
+                            output.innerHTML += `<div class="text-rose-400">Error: ${err.message}</div>`;
+                        }
+                    }
+                    output.scrollTop = output.scrollHeight;
+                }
+            };
+        }
+
+        function renderStore(container) {
+            container.innerHTML = `
+                <div class="p-6 h-full bg-slate-950 overflow-y-auto font-sans">
+                    <h2 class="text-xl font-bold text-cyan-400 mb-2">🛍️ Laskerum App Store & Canvas Importer</h2>
+                    <p class="text-xs text-slate-400 mb-6">Importe e execute qualquer aplicativo ou jogo em Canvas HTML5 diretamente na sua área de trabalho.</p>
+
+                    <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl mb-6">
+                        <h3 class="text-sm font-bold text-white mb-2">📥 Importer de Código HTML Canvas</h3>
+                        <textarea id="storeCodeInput" placeholder="Cole aqui seu código HTML5/Canvas completo..." class="w-full h-24 bg-slate-950 border border-slate-800 rounded p-3 text-xs font-mono text-slate-200 outline-none mb-3"></textarea>
+                        <button id="storeBtnInstall" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg text-xs transition">
+                            🚀 Instalar e Executar Canvas
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            container.querySelector('#storeBtnInstall').onclick = () => {
+                const code = container.querySelector('#storeCodeInput').value;
+                if (!code) return;
+                const winId = 'custom_' + Date.now();
+                openApp('custom', { title: 'Custom Canvas App', type: 'custom_canvas' });
+                setTimeout(() => {
+                    const contentEl = document.getElementById(`content_${winId}`);
+                    if (contentEl) {
+                        contentEl.innerHTML = `<iframe class="w-full h-full border-0" srcdoc="${code.replace(/"/g, '&quot;')}"></iframe>`;
+                    }
+                }, 300);
+            };
+        }
+
+        function renderHTMLEditor(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-mono text-xs text-slate-300"><h3 class="font-bold text-teal-400 text-sm mb-2"><i class="fa-solid fa-code mr-2"></i>Live HTML Editor</h3><p>Editor HTML5 live pronto para desenvolvimento rápido.</p></div>`;
+        }
+        function renderOfficeSuite(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-sans text-xs text-slate-300"><h3 class="font-bold text-yellow-400 text-sm mb-2"><i class="fa-solid fa-briefcase mr-2"></i>Pacote Office Studio</h3><p>Crie documentos, tabelas e apresentações no Laskerum OS.</p></div>`;
+        }
+        function renderPaintBox(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-sans text-xs text-slate-300"><h3 class="font-bold text-pink-400 text-sm mb-2"><i class="fa-solid fa-palette mr-2"></i>PaintBox v2</h3><p>Estúdio de pintura digital e vetorização.</p></div>`;
+        }
+        function renderPaintPixel(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-sans text-xs text-slate-300"><h3 class="font-bold text-purple-400 text-sm mb-2"><i class="fa-solid fa-cubes mr-2"></i>PaintPixel 1.1</h3><p>Criador de Pixel Art e Sprites para jogos.</p></div>`;
+        }
+        function renderPiano(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-sans text-xs text-slate-300"><h3 class="font-bold text-indigo-400 text-sm mb-2"><i class="fa-solid fa-music mr-2"></i>Piano Sintetizador</h3><p>Sintetizador WebAudio com teclas dinâmicas.</p></div>`;
+        }
+        function renderDJVirtual(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-sans text-xs text-slate-300"><h3 class="font-bold text-red-400 text-sm mb-2"><i class="fa-solid fa-compact-disc mr-2"></i>Virtual DJ Studio</h3><p>Mesa de som e mixagem de áudio digital.</p></div>`;
+        }
+        function renderSettings(container) {
+            container.innerHTML = `<div class="p-6 bg-slate-950 h-full font-sans text-xs text-slate-300"><h3 class="font-bold text-slate-300 text-sm mb-2"><i class="fa-solid fa-gear mr-2"></i>Configurações do OS</h3><p>Gerenciamento do sistema Laskerum OS Arch Edition v3.5.2.</p></div>`;
+        }
+
+        function populateDesktop() {
+            const grid = document.getElementById('desktopIcons');
+            grid.innerHTML = '';
+
+            systemApps.forEach(app => {
+                const item = document.createElement('div');
+                item.className = 'desktop-icon-item group';
+                item.innerHTML = `
+                    <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shadow-lg mb-1 group-hover:scale-105 transition-transform" style="background: ${app.color}20; color: ${app.color}; border: 1px solid ${app.color}40">
+                        <i class="fa-solid ${app.icon}"></i>
+                    </div>
+                    <span class="text-[11px] text-slate-200 truncate w-full text-center font-medium drop-shadow">${app.name}</span>
+                `;
+                item.onclick = (e) => {
+                    e.stopPropagation();
+                    deselectDesktopIcons();
+                    item.classList.add('selected');
+                };
+                item.ondblclick = (e) => {
+                    e.stopPropagation();
+                    openApp(app.id);
+                };
+                grid.appendChild(item);
+            });
+
+            const desktopItems = VFS.readDir('/Desktop');
+            desktopItems.forEach(item => {
+                const el = document.createElement('div');
+                el.className = 'desktop-icon-item group';
+                const isDir = item.type === 'dir';
+                const iconClass = isDir ? 'fa-folder text-cyan-400' : 'fa-file-lines text-slate-300';
+
+                el.innerHTML = `
+                    <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl bg-slate-900/80 border border-slate-700/60 shadow-lg mb-1 group-hover:scale-105 transition-transform">
+                        <i class="fa-solid ${iconClass}"></i>
+                    </div>
+                    <span class="text-[11px] text-slate-200 truncate w-full text-center font-medium drop-shadow" title="${item.name}">${item.name}</span>
+                `;
+                el.onclick = (e) => {
+                    e.stopPropagation();
+                    deselectDesktopIcons();
+                    el.classList.add('selected');
+                };
+                el.ondblclick = (e) => {
+                    e.stopPropagation();
+                    if (isDir) {
+                        openApp('finder');
+                    } else {
+                        openApp('notepad', { filePath: item.fullPath });
+                    }
+                };
+                grid.appendChild(el);
+            });
+        }
+
+        function deselectDesktopIcons() {
+            document.querySelectorAll('.desktop-icon-item').forEach(el => el.classList.remove('selected'));
+        }
+
+        function openDesktopContextMenu(e) {
+            e.preventDefault();
+            closeDropdowns();
+            const menu = document.getElementById('desktopContextMenu');
+            if (menu) {
+                menu.style.top = `${e.clientY}px`;
+                menu.style.left = `${e.clientX}px`;
+                menu.classList.add('show');
+            }
+        }
+
+        function createDesktopFolder() {
+            showOSModal({
+                title: 'Nova Pasta na Área de Trabalho', icon: '📁',
+                bodyHTML: `<input type="text" id="dtFolderInput" placeholder="Nome da pasta" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded text-xs text-white outline-none">`,
+                onConfirm: () => {
+                    const name = document.getElementById('dtFolderInput').value.trim();
+                    if (name) {
+                        VFS.mkdir('/Desktop/' + name);
+                        populateDesktop();
+                    }
+                }
+            });
+        }
+
+        function createDesktopFile() {
+            showOSModal({
+                title: 'Novo Arquivo de Texto', icon: '📄',
+                bodyHTML: `<input type="text" id="dtFileInput" placeholder="ex: Anotações.txt" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded text-xs text-white outline-none">`,
+                onConfirm: () => {
+                    const name = document.getElementById('dtFileInput').value.trim();
+                    if (name) {
+                        VFS.writeFile('/Desktop/' + name, '');
+                        populateDesktop();
+                    }
+                }
+            });
+        }
+
+        function updateDock() {
+            const dock = document.getElementById('dockContainer');
+            dock.innerHTML = '';
+            defaultDock.forEach(id => {
+                const app = systemApps.find(a => a.id === id);
+                if (!app) return;
+                const isOpen = Laskerum.windows.some(w => w.appId === id);
+                const item = document.createElement('button');
+                item.className = 'dock-item relative w-10 h-10 rounded-xl flex items-center justify-center text-lg shadow-md';
+                item.style.background = `${app.color}25`;
+                item.style.color = app.color;
+                item.style.border = `1px solid ${app.color}50`;
+                item.innerHTML = `
+                    <i class="fa-solid ${app.icon}"></i>
+                    ${isOpen ? `<span class="absolute -bottom-1 w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-glow"></span>` : ''}
+                `;
+                item.onclick = () => openApp(app.id);
+                dock.appendChild(item);
+            });
+        }
+
+        function toggleLaskerumMenu(e) {
+            e.stopPropagation();
+            document.getElementById('dropdown-laskerum').classList.toggle('show');
+        }
+
+        function closeDropdowns() {
+            document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
+        }
+
+        function showOSModal({ title, icon = '⚡', bodyHTML, onConfirm }) {
+            const modal = document.getElementById('osModal');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalIcon').textContent = icon;
+            document.getElementById('modalBody').innerHTML = bodyHTML;
+
+            modal.classList.remove('hidden');
+
+            const btnConfirm = document.getElementById('modalBtnConfirm');
+            const btnCancel = document.getElementById('modalBtnCancel');
+
+            btnConfirm.onclick = () => {
+                modal.classList.add('hidden');
+                if (onConfirm) onConfirm();
+            };
+            btnCancel.onclick = () => modal.classList.add('hidden');
+        }
+
+        function startSystemClock() {
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('topClock').textContent = now.toLocaleTimeString();
+            }, 1000);
+        }
+
+        function initConkyGraphs() {
+            const cpuCanvas = document.getElementById('cpuGraphCanvas');
+            if (!cpuCanvas) return;
+            const ctx = cpuCanvas.getContext('2d');
+            let cpuHistory = Array(30).fill(15);
+
+            setInterval(() => {
+                const usage = Math.floor(Math.random() * 35) + 10;
+                cpuHistory.push(usage);
+                cpuHistory.shift();
+
+                document.getElementById('topCpuUsage').textContent = usage + '%';
+                document.getElementById('conkyCpuText').textContent = usage + '%';
+
+                ctx.clearRect(0, 0, cpuCanvas.width, cpuCanvas.height);
+                ctx.beginPath();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+
+                const step = cpuCanvas.width / (cpuHistory.length - 1);
+                cpuHistory.forEach((val, i) => {
+                    const x = i * step;
+                    const y = cpuCanvas.height - (val / 100) * cpuCanvas.height;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+            }, 1000);
+        }
+
+        window.onload = function() {
+            VFS.init();
+            populateDesktop();
+            updateDock();
+            startSystemClock();
+            initConkyGraphs();
+            Laskerum.booted = true;
+        };
+    </script>
+</body>
+</html>
