@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quinzuo OS - Sistema Operacional Web Cognitivo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --quinzuo-primary: #8b5cf6;
+            --quinzuo-cyan: #06b6d4;
+            --gta-orange: #f97316;
+            --gta-dark: rgba(18, 18, 24, 0.92);
+            --glass-bg: rgba(15, 23, 42, 0.75);
+            --dock-height: 80px;
+        }
+
+        * {
+            margin: 0; padding: 0; box-sizing: border-box;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        body {
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden; width: 100vw; height: 100vh; background: #070913; color: #f8fafc;
+        }
+
+        #bootScreen {
+            position: fixed; inset: 0; background: #030712; z-index: 10000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #bootScreen.hidden { opacity: 0; pointer-events: none; }
+        
+        .cortex-pulse {
+            width: 110px; height: 110px; border-radius: 50%;
+            background: radial-gradient(circle, rgba(139,92,246,0.4) 0%, rgba(6,182,212,0.1) 70%, transparent 100%);
+            border: 2px solid rgba(139, 92, 246, 0.6);
+            box-shadow: 0 0 35px rgba(139, 92, 246, 0.5), inset 0 0 20px rgba(6, 182, 212, 0.4);
+            animation: pulseGlow 2s infinite ease-in-out;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(0.98); box-shadow: 0 0 20px rgba(139, 92, 246, 0.4); }
+            50% { transform: scale(1.08); box-shadow: 0 0 45px rgba(6, 182, 212, 0.8); }
+        }
+
+        #desktop {
+            position: fixed; inset: 0;
+            background: radial-gradient(circle at 20% 20%, #1e1b4b 0%, #0f172a 45%, #020617 90%);
+            background-size: cover; background-position: center; z-index: 1; overflow: hidden;
+        }
+
+        #topBar {
+            position: fixed; top: 0; left: 0; right: 0; height: 32px;
+            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            z-index: 9000; display: flex; align-items: center; padding: 0 12px; font-size: 12px;
+        }
+        .top-btn { padding: 3px 10px; cursor: pointer; border-radius: 4px; transition: all 0.15s; font-weight: 500; }
+        .top-btn:hover { background: rgba(255, 255, 255, 0.1); color: #38bdf8; }
+
+        #dockContainer {
+            position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+            z-index: 8000; perspective: 1000px;
+        }
+        #rotatingDock {
+            display: flex; align-items: center; gap: 14px;
+            background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(25px);
+            padding: 10px 20px; border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.2);
+            transform-style: preserve-3d; transition: transform 0.3s ease-out;
+        }
+        .dock-item {
+            width: 52px; height: 52px; border-radius: 14px;
+            display: flex; align-items: center; justify-content: center; font-size: 26px;
+            background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15);
+            cursor: pointer; transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative; transform-origin: center bottom;
+        }
+        .dock-item:hover {
+            transform: translateY(-12px) scale(1.25) rotateY(15deg);
+            background: rgba(139, 92, 246, 0.3); border-color: rgba(6, 182, 212, 0.6);
+            box-shadow: 0 10px 20px rgba(139, 92, 246, 0.4);
+        }
+        .dock-tooltip {
+            position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%);
+            background: #020617; color: #38bdf8; padding: 4px 10px; border-radius: 6px;
+            font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none;
+            opacity: 0; transition: opacity 0.2s; border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+        .dock-item:hover .dock-tooltip { opacity: 1; }
+        .dock-active-dot {
+            position: absolute; bottom: -6px; width: 4px; height: 4px; background: #38bdf8;
+            border-radius: 50%; box-shadow: 0 0 8px #38bdf8;
+        }
+
+        #gtaHudMenu {
+            position: fixed; bottom: 95px; left: 20px; width: 340px;
+            background: var(--gta-dark); border: 2px solid var(--gta-orange);
+            border-radius: 16px; box-shadow: 0 0 30px rgba(249, 115, 22, 0.3), 0 20px 40px rgba(0,0,0,0.8);
+            z-index: 9500; display: none; flex-direction: column; overflow: hidden;
+            backdrop-filter: blur(20px); font-family: 'Impact', 'Trebuchet MS', sans-serif;
+            animation: gtaPop 0.2s ease-out;
+        }
+        @keyframes gtaPop { from { transform: scale(0.9) translateY(20px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+        
+        .gta-hud-header {
+            background: linear-gradient(90deg, #f97316 0%, #c2410c 100%);
+            padding: 10px 16px; display: flex; align-items: center; justify-content: space-between;
+            color: #fff; letter-spacing: 1px; font-size: 18px; text-transform: uppercase;
+        }
+        .gta-hud-list {
+            padding: 10px; max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+        }
+        .gta-hud-item {
+            display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px;
+            background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+            cursor: pointer; transition: all 0.15s; font-family: sans-serif; font-weight: 600; font-size: 13px;
+        }
+        .gta-hud-item:hover {
+            background: rgba(249, 115, 22, 0.2); border-color: var(--gta-orange);
+            color: #fb923c; transform: translateX(4px);
+        }
+
+        #windowsContainer {
+            position: fixed; inset: 32px 0 calc(var(--dock-height) + 10px) 0;
+            z-index: 500; pointer-events: none;
+        }
+        .window {
+            position: absolute; background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(25px);
+            border-radius: 12px; box-shadow: 0 25px 50px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.1);
+            pointer-events: auto; display: flex; flex-direction: column; overflow: hidden;
+            min-width: 360px; min-height: 240px; animation: winShow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes winShow { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .window.maximized { top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; }
+        
+        .window-header {
+            display: flex; align-items: center; padding: 8px 14px; background: rgba(30, 41, 59, 0.8);
+            border-bottom: 1px solid rgba(255,255,255,0.08); cursor: move; justify-content: space-between;
+        }
+        .win-controls { display: flex; gap: 8px; align-items: center; }
+        .win-btn { width: 12px; height: 12px; border-radius: 50%; border: none; cursor: pointer; opacity: 0.8; }
+        .win-btn:hover { opacity: 1; }
+        .win-close { background: #ef4444; } .win-min { background: #f59e0b; } .win-max { background: #10b981; }
+        .window-content { flex: 1; overflow: auto; display: flex; flex-direction: column; background: #0f172a; color: #f1f5f9; }
+
+        .wysiwyg-toolbar button { padding: 4px 8px; background: #334155; border-radius: 4px; font-size: 12px; font-weight: 600; color: #e2e8f0; }
+        .wysiwyg-toolbar button:hover { background: #475569; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        ::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.3); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(6, 182, 212, 0.6); }
+    </style>
+</head>
+<body>
+
+    <div id="bootScreen">
+        <div class="cortex-pulse flex items-center justify-center text-3xl mb-4">🧠</div>
+        <h1 class="text-3xl font-extrabold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-cyan-400 mb-1">QUINZUO OS</h1>
+        <div class="text-xs text-cyan-400 font-mono tracking-wider mb-6">CAPACIDADE COGNITIVA 5.8 | NÚCLEO CÓRTEX PRÉ-FRONTAL</div>
+        <div class="w-80 h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="bootBar" class="h-full bg-gradient-to-r from-violet-500 to-cyan-400 w-0 transition-all duration-200"></div>
+        </div>
+        <div id="bootLog" class="text-slate-500 text-xs font-mono mt-3">Sincronizando sinapses neurológicas...</div>
+    </div>
+
+    <div id="desktop">
+        <div id="desktopGrid" class="p-6 grid grid-flow-col grid-rows-6 gap-6 w-max"></div>
+    </div>
+
+    <div id="topBar">
+        <div class="top-btn text-violet-400 font-bold flex items-center gap-1.5" id="startBtn">
+            <span>⚡</span> QUINZUO
+        </div>
+        <div class="top-btn" onclick="openApp('cortex')">🧠 Córtex (Cap. 5.8)</div>
+        <div class="top-btn" onclick="openApp('floppy')">💾 Drive Floppy (Importar PC)</div>
+        <div class="top-btn" onclick="openApp('office')">💼 Pacote Office HTML</div>
+        <div class="top-btn" onclick="openApp('jsconsole')">🛠️ Console Inspector</div>
+
+        <div class="ml-auto flex items-center gap-4 text-xs font-mono">
+            <div class="flex items-center gap-1 text-cyan-400" title="Telemetria Neurológica">
+                <span>🧠 Sinapses:</span> <span id="synapseMeter">98.4%</span>
+            </div>
+            <div class="flex items-center gap-1 text-violet-400" title="Carga Cognitiva">
+                <span>⚡ Carga:</span> <span>5.8/10</span>
+            </div>
+            <div id="topClock" class="font-bold text-slate-200">--:--:--</div>
+        </div>
+    </div>
+
+    <div id="gtaHudMenu">
+        <div class="gta-hud-header">
+            <span>QUINZUO HUD v5.8</span>
+            <span class="text-xs text-orange-200 font-mono">CÓRTEX OS</span>
+        </div>
+        <div class="p-3 bg-black/40 text-xs text-orange-400 font-mono border-b border-orange-500/20 flex items-center justify-between">
+            <span>SISTEMA COGNITIVO</span>
+            <span class="bg-orange-500/20 px-2 py-0.5 rounded border border-orange-500/40 text-orange-300">ATIVO</span>
+        </div>
+        <div class="gta-hud-list" id="gtaMenuList"></div>
+    </div>
+
+    <div id="windowsContainer"></div>
+
+    <div id="dockContainer">
+        <div id="rotatingDock"></div>
+    </div>
+
+    <div id="osModal" class="fixed inset-0 bg-black/60 backdrop-blur-md z-[20000] hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-violet-500/40 rounded-xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                <span id="modalIcon" class="text-2xl">⚙️</span>
+                <h3 id="modalTitle" class="text-lg font-bold text-slate-100">Título</h3>
+            </div>
+            <div id="modalBody" class="text-sm text-slate-300 space-y-2"></div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button id="modalCancel" class="px-4 py-2 bg-slate-800 text-slate-300 text-xs font-semibold rounded-lg hover:bg-slate-700">Cancelar</button>
+                <button id="modalConfirm" class="px-4 py-2 bg-violet-600 text-white text-xs font-semibold rounded-lg hover:bg-violet-700">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const Quinzuo = {
+            version: '5.8 Cognitive Edition',
+            booted: false,
+            windows: [],
+            zCounter: 100,
+            dockAngle: 0,
+            cortexStats: {
+                cognitiveCapacity: 5.8,
+                prefrontalActivity: 94.2,
+                impulseControl: 88.7,
+                executiveFunction: 91.5,
+                emotionalRegulation: 85.0,
+                synapticDensity: 'Alta (2.8x)',
+                neuroFlexibility: 'Excelente'
+            }
+        };
+
+        const APPS = [
+            { id: 'cortex', name: 'Córtex Pré-Frontal', icon: '🧠', category: 'Sistema', color: '#8b5cf6' },
+            { id: 'floppy', name: 'Meu Computador / Floppy', icon: '💾', category: 'Sistema', color: '#06b6d4' },
+            { id: 'notepad', name: 'Notepad', icon: '📝', category: 'Utilitários', color: '#f59e0b' },
+            { id: 'office', name: 'Pacote Office HTML', icon: '💼', category: 'Produtividade', color: '#3b82f6' },
+            { id: 'jseditor', name: 'Editor JS Executável', icon: '⚡', category: 'Desenvolvimento', color: '#10b981' },
+            { id: 'jsconsole', name: 'Console JS (DevTools)', icon: '🛠️', category: 'Desenvolvimento', color: '#ec4899' },
+            { id: 'paintbox', name: 'PaintBox', icon: '🎨', category: 'Design', color: '#a855f7' },
+            { id: 'animator', name: 'Animator Timeline', icon: '🎬', category: 'Design', color: '#ef4444' },
+            { id: 'pivot', name: 'Pivot Animator HTML', icon: '🕺', category: 'Design', color: '#f97316' },
+            { id: 'htmleditor', name: 'Editor de Texto HTML', icon: '📄', category: 'Produtividade', color: '#14b8a6' },
+            { id: 'wordpaint', name: 'WordPaint', icon: '🖌️', category: 'Produtividade', color: '#84cc16' },
+            { id: 'access', name: 'Quinzuo Access (DB)', icon: '🗄️', category: 'Produtividade', color: '#0284c7' },
+            { id: 'excel', name: 'Excel innerHTML', icon: '📊', category: 'Produtividade', color: '#16a34a' },
+            { id: 'synth', name: 'Sintetizador de Áudio', icon: '🎹', category: 'Mídia', color: '#d946ef' },
+            { id: 'terminal', name: 'Terminal Quinzuo CLI', icon: '💻', category: 'Sistema', color: '#64748b' }
+        ];
+
+        const LocalFS = {
+            getFiles() {
+                try { return JSON.parse(localStorage.getItem('quinzuo_fs')) || []; }
+                catch { return []; }
+            },
+            saveFile(file) {
+                const files = this.getFiles().filter(f => f.name !== file.name);
+                files.push(file);
+                localStorage.setItem('quinzuo_fs', JSON.stringify(files));
+            },
+            deleteFile(name) {
+                const files = this.getFiles().filter(f => f.name !== name);
+                localStorage.setItem('quinzuo_fs', JSON.stringify(files));
+            }
+        };
+
+        function showModal({ title, icon = '⚙️', bodyHTML, onConfirm }) {
+            const modal = document.getElementById('osModal');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalIcon').textContent = icon;
+            document.getElementById('modalBody').innerHTML = bodyHTML;
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+
+            const cleanup = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+            document.getElementById('modalCancel').onclick = cleanup;
+            document.getElementById('modalConfirm').onclick = () => {
+                if (onConfirm) onConfirm();
+                cleanup();
+            };
+        }
+
+        function setupGtaHudMenu() {
+            const startBtn = document.getElementById('startBtn');
+            const menu = document.getElementById('gtaHudMenu');
+            const list = document.getElementById('gtaMenuList');
+
+            startBtn.onclick = (e) => {
+                e.stopPropagation();
+                menu.style.display = (menu.style.display === 'flex') ? 'none' : 'flex';
+                playGtaClickSound();
+            };
+
+            document.addEventListener('click', () => menu.style.display = 'none');
+            menu.onclick = (e) => e.stopPropagation();
+
+            list.innerHTML = '';
+            APPS.forEach(app => {
+                const item = document.createElement('div');
+                item.className = 'gta-hud-item';
+                item.innerHTML = `<span class="text-lg">${app.icon}</span> <span>${app.name}</span> <span class="ml-auto text-[10px] opacity-60 font-mono">${app.category}</span>`;
+                item.onclick = () => {
+                    openApp(app.id);
+                    menu.style.display = 'none';
+                };
+                list.appendChild(item);
+            });
+        }
+
+        function playGtaClickSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.08);
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + 0.08);
+            } catch(e){}
+        }
+
+        function renderDesktop() {
+            const grid = document.getElementById('desktopGrid');
+            grid.innerHTML = '';
+
+            APPS.forEach(app => {
+                const card = document.createElement('div');
+                card.className = 'w-20 flex flex-col items-center justify-center p-2 rounded-xl cursor-pointer hover:bg-white/10 transition group border border-transparent hover:border-white/20';
+                card.innerHTML = `
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shadow-lg mb-1 group-hover:scale-110 transition" style="background:${app.color}cc">${app.icon}</div>
+                    <span class="text-[11px] font-semibold text-slate-200 text-center truncate w-full group-hover:text-cyan-300">${app.name}</span>
+                `;
+                card.ondblclick = () => openApp(app.id);
+                grid.appendChild(card);
+            });
+        }
+
+        function renderDock() {
+            const dock = document.getElementById('rotatingDock');
+            dock.innerHTML = '';
+
+            APPS.forEach(app => {
+                const item = document.createElement('div');
+                item.className = 'dock-item';
+                const isOpen = Quinzuo.windows.some(w => w.appId === app.id);
+                item.innerHTML = `
+                    <span>${app.icon}</span>
+                    <span class="dock-tooltip">${app.name}</span>
+                    ${isOpen ? '<div class="dock-active-dot"></div>' : ''}
+                `;
+                item.onclick = () => openApp(app.id);
+                dock.appendChild(item);
+            });
+        }
+
+        function openApp(appId) {
+            const app = APPS.find(a => a.id === appId);
+            if (!app) return;
+
+            const existing = Quinzuo.windows.find(w => w.appId === appId);
+            if (existing) {
+                existing.el.style.zIndex = ++Quinzuo.zCounter;
+                return;
+            }
+
+            const winId = 'win_' + appId + '_' + Date.now();
+            const container = document.getElementById('windowsContainer');
+
+            const win = document.createElement('div');
+            win.className = 'window';
+            win.id = winId;
+            win.style.zIndex = ++Quinzuo.zCounter;
+            win.style.width = '780px';
+            win.style.height = '520px';
+            
+            const offset = Quinzuo.windows.length * 20;
+            win.style.left = (60 + offset) + 'px';
+            win.style.top = (40 + offset) + 'px';
+
+            win.innerHTML = `
+                <div class="window-header">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">${app.icon}</span>
+                        <span class="text-xs font-bold tracking-wide text-slate-200">${app.name}</span>
+                    </div>
+                    <div class="win-controls">
+                        <button class="win-btn win-min" onclick="closeWindow('${winId}')"></button>
+                        <button class="win-btn win-max" onclick="toggleMaximize('${winId}')"></button>
+                        <button class="win-btn win-close" onclick="closeWindow('${winId}')"></button>
+                    </div>
+                </div>
+                <div class="window-content" id="content_${winId}"></div>
+            `;
+
+            container.appendChild(win);
+            Quinzuo.windows.push({ winId, appId, el: win });
+
+            makeDraggable(win);
+            renderAppContent(appId, 'content_' + winId);
+            renderDock();
+        }
+
+        function closeWindow(winId) {
+            const idx = Quinzuo.windows.findIndex(w => w.winId === winId);
+            if (idx !== -1) {
+                Quinzuo.windows[idx].el.remove();
+                Quinzuo.windows.splice(idx, 1);
+                renderDock();
+            }
+        }
+
+        function toggleMaximize(winId) {
+            const win = document.getElementById(winId);
+            if (win) win.classList.toggle('maximized');
+        }
+
+        function makeDraggable(win) {
+            const header = win.querySelector('.window-header');
+            let isDragging = false, startX, startY, initialLeft, initialTop;
+
+            header.onmousedown = (e) => {
+                if (e.target.classList.contains('win-btn')) return;
+                isDragging = true;
+                win.style.zIndex = ++Quinzuo.zCounter;
+                startX = e.clientX; startY = e.clientY;
+                initialLeft = win.offsetLeft; initialTop = win.offsetTop;
+
+                document.onmousemove = (ev) => {
+                    if (!isDragging) return;
+                    win.style.left = (initialLeft + ev.clientX - startX) + 'px';
+                    win.style.top = (initialTop + ev.clientY - startY) + 'px';
+                };
+
+                document.onmouseup = () => { isDragging = false; document.onmousemove = null; };
+            };
+        }
+
+        function renderAppContent(appId, containerId) {
+            const el = document.getElementById(containerId);
+            switch(appId) {
+                case 'cortex': renderCortexApp(el); break;
+                case 'floppy': renderFloppyApp(el); break;
+                case 'notepad': renderNotepadApp(el); break;
+                case 'office': renderOfficeSuiteApp(el); break;
+                case 'jseditor': renderJsEditorApp(el); break;
+                case 'jsconsole': renderJsConsoleApp(el); break;
+                case 'paintbox': renderPaintboxApp(el); break;
+                case 'animator': renderAnimatorApp(el); break;
+                case 'pivot': renderPivotApp(el); break;
+                case 'htmleditor': renderHtmlEditorApp(el); break;
+                case 'wordpaint': renderWordpaintApp(el); break;
+                case 'access': renderAccessApp(el); break;
+                case 'excel': renderExcelApp(el); break;
+                case 'synth': renderSynthApp(el); break;
+                case 'terminal': renderTerminalApp(el); break;
+            }
+        }
+
+        function renderCortexApp(el) {
+            el.innerHTML = `
+                <div class="p-6 space-y-6 h-full overflow-y-auto bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-slate-100">
+                    <div class="flex items-center justify-between border-b border-violet-500/30 pb-4">
+                        <div>
+                            <h2 class="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-cyan-400">NÚCLEO CÓRTEX PRÉ-FRONTAL</h2>
+                            <p class="text-xs text-slate-400">Modelo Cognitivo Integrado • Sistema Quinziano Neurológico</p>
+                        </div>
+                        <div class="bg-violet-500/20 border border-violet-500/40 px-3 py-1.5 rounded-xl font-mono text-xs text-violet-300">
+                            CAPACIDADE: <strong>5.8 / 10.0</strong>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="p-4 bg-slate-900/80 border border-violet-500/20 rounded-xl space-y-1">
+                            <span class="text-[10px] text-violet-400 font-mono uppercase">Funções Executivas</span>
+                            <div class="text-2xl font-bold text-slate-100">${Quinzuo.cortexStats.executiveFunction}%</div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-violet-400" style="width:${Quinzuo.cortexStats.executiveFunction}%"></div>
+                            </div>
+                        </div>
+                        <div class="p-4 bg-slate-900/80 border border-cyan-500/20 rounded-xl space-y-1">
+                            <span class="text-[10px] text-cyan-400 font-mono uppercase">Controle Inibitório</span>
+                            <div class="text-2xl font-bold text-slate-100">${Quinzuo.cortexStats.impulseControl}%</div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-cyan-400" style="width:${Quinzuo.cortexStats.impulseControl}%"></div>
+                            </div>
+                        </div>
+                        <div class="p-4 bg-slate-900/80 border border-emerald-500/20 rounded-xl space-y-1">
+                            <span class="text-[10px] text-emerald-400 font-mono uppercase">Regulação Emocional</span>
+                            <div class="text-2xl font-bold text-slate-100">${Quinzuo.cortexStats.emotionalRegulation}%</div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-emerald-400" style="width:${Quinzuo.cortexStats.emotionalRegulation}%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-black/40 border border-slate-800 p-4 rounded-xl space-y-3 font-mono text-xs">
+                        <div class="text-cyan-400 font-bold border-b border-slate-800 pb-2">DIAGNÓSTICO DE SINAPSES E PROCESSAMENTO</div>
+                        <div class="grid grid-cols-2 gap-4 text-slate-300">
+                            <div>• Densidade Sináptica: <span class="text-violet-300">${Quinzuo.cortexStats.synapticDensity}</span></div>
+                            <div>• Flexibilidade Neuro-Cognitiva: <span class="text-cyan-300">${Quinzuo.cortexStats.neuroFlexibility}</span></div>
+                            <div>• Atividade Dorsolateral: <span class="text-emerald-300">Otimizada (5.8)</span></div>
+                            <div>• Conectividade Ventromedial: <span class="text-orange-300">Estável</span></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFloppyApp(el) {
+            const refresh = () => {
+                const files = LocalFS.getFiles();
+                el.innerHTML = `
+                    <div class="p-4 flex flex-col h-full bg-slate-950 text-slate-200">
+                        <div class="flex items-center justify-between bg-slate-900 p-3 rounded-xl border border-slate-800 mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">💾</span>
+                                <div>
+                                    <h3 class="text-sm font-bold">Floppy Disk / Drive Local</h3>
+                                    <p class="text-[11px] text-slate-400">Importe arquivos HTML e JS do seu PC para rodar no Quinzuo OS</p>
+                                </div>
+                            </div>
+                            <label class="px-3 py-1.5 bg-cyan-600 text-white text-xs font-semibold rounded-lg cursor-pointer hover:bg-cyan-500 transition">
+                                📤 Importar do PC
+                                <input type="file" id="floppyFileInput" accept=".html,.js,.txt,.json" class="hidden">
+                            </label>
+                        </div>
+
+                        <div class="flex-1 overflow-y-auto grid grid-cols-4 gap-3 p-1" id="floppyGrid"></div>
+                    </div>
+                `;
+
+                const grid = el.querySelector('#floppyGrid');
+                if (files.length === 0) {
+                    grid.innerHTML = `<div class="col-span-full text-center text-slate-500 text-xs py-10">Nenhum arquivo armazenado no Floppy Disk. Clique em Importar para trazer páginas HTML/JS do seu PC!</div>`;
+                } else {
+                    files.forEach(f => {
+                        const item = document.createElement('div');
+                        item.className = 'p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col items-center justify-between hover:border-cyan-500 transition group';
+                        item.innerHTML = `
+                            <span class="text-3xl mb-2">${f.type.includes('html') ? '🌐' : '⚡'}</span>
+                            <span class="text-xs font-semibold text-center truncate w-full mb-2">${f.name}</span>
+                            <div class="flex gap-1 w-full">
+                                <button class="flex-1 py-1 bg-cyan-600 text-white text-[10px] rounded font-bold hover:bg-cyan-500" onclick="runFloppyFile('${f.name}')">Executar</button>
+                                <button class="px-2 py-1 bg-red-600 text-white text-[10px] rounded hover:bg-red-500" onclick="deleteFloppyFile('${f.name}')">🗑️</button>
+                            </div>
+                        `;
+                        grid.appendChild(item);
+                    });
+                }
+
+                el.querySelector('#floppyFileInput').onchange = (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        LocalFS.saveFile({ name: file.name, type: file.type || 'text/html', content: ev.target.result });
+                        refresh();
+                    };
+                    reader.readAsText(file);
+                };
+            };
+
+            window.runFloppyFile = (name) => {
+                const file = LocalFS.getFiles().find(f => f.name === name);
+                if (!file) return;
+                const win = window.open('', '_blank');
+                win.document.write(file.content);
+                win.document.close();
+            };
+
+            window.deleteFloppyFile = (name) => {
+                LocalFS.deleteFile(name);
+                refresh();
+            };
+
+            refresh();
+        }
+
+        function renderNotepadApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-900">
+                    <div class="p-2 bg-slate-800 border-b border-slate-700 flex gap-2">
+                        <button id="npSave" class="px-3 py-1 bg-violet-600 text-white text-xs font-semibold rounded hover:bg-violet-500">Salvar no Floppy</button>
+                    </div>
+                    <textarea id="npText" class="flex-1 p-4 bg-slate-950 text-slate-100 font-mono text-sm border-none outline-none resize-none" placeholder="Digite seu texto aqui..."></textarea>
+                </div>
+            `;
+            el.querySelector('#npSave').onclick = () => {
+                const text = el.querySelector('#npText').value;
+                const name = 'nota_' + Date.now() + '.txt';
+                LocalFS.saveFile({ name, type: 'text/plain', content: text });
+                showModal({ title: 'Salvo', icon: '💾', bodyHTML: `Nota salva como <strong>${name}</strong> no Floppy Disk!`, onConfirm: ()=>{} });
+            };
+        }
+
+        function renderOfficeSuiteApp(el) {
+            el.innerHTML = `
+                <div class="p-6 h-full bg-slate-950 text-slate-100 flex flex-col justify-center items-center space-y-6">
+                    <div class="text-center">
+                        <h2 class="text-2xl font-extrabold text-cyan-400 mb-1">PACOTE OFFICE HTML - QUINZUO</h2>
+                        <p class="text-xs text-slate-400">Suíte de produtividade integrada web</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 w-full max-w-md">
+                        <button onclick="openApp('htmleditor')" class="p-4 bg-slate-900 border border-slate-800 rounded-xl flex items-center gap-3 hover:border-violet-500 transition">
+                            <span class="text-3xl">📄</span>
+                            <div class="text-left"><div class="font-bold text-sm">Quinzuo Word</div><div class="text-[10px] text-slate-400">Editor Rich Text HTML</div></div>
+                        </button>
+                        <button onclick="openApp('excel')" class="p-4 bg-slate-900 border border-slate-800 rounded-xl flex items-center gap-3 hover:border-emerald-500 transition">
+                            <span class="text-3xl">📊</span>
+                            <div class="text-left"><div class="font-bold text-sm">Quinzuo Excel</div><div class="text-[10px] text-slate-400">Planilha innerHTML</div></div>
+                        </button>
+                        <button onclick="openApp('access')" class="p-4 bg-slate-900 border border-slate-800 rounded-xl flex items-center gap-3 hover:border-cyan-500 transition">
+                            <span class="text-3xl">🗄️</span>
+                            <div class="text-left"><div class="font-bold text-sm">Quinzuo Access</div><div class="text-[10px] text-slate-400">Banco de Dados</div></div>
+                        </button>
+                        <button onclick="openApp('wordpaint')" class="p-4 bg-slate-900 border border-slate-800 rounded-xl flex items-center gap-3 hover:border-orange-500 transition">
+                            <span class="text-3xl">🖌️</span>
+                            <div class="text-left"><div class="font-bold text-sm">WordPaint</div><div class="text-[10px] text-slate-400">Desenho + Documento</div></div>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderJsEditorApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950">
+                    <div class="p-2 bg-slate-900 border-b border-slate-800 flex gap-2">
+                        <button id="runJsBtn" class="px-3 py-1 bg-emerald-600 text-white text-xs font-semibold rounded hover:bg-emerald-500">▶️ Executar JS</button>
+                    </div>
+                    <div class="flex-1 flex">
+                        <textarea id="jsCode" class="w-1/2 p-3 bg-slate-900 text-emerald-400 font-mono text-xs outline-none border-r border-slate-800 resize-none">// Escreva seu código JS / HTML
+const h1 = document.createElement('h1');
+h1.textContent = 'Olá do Quinzuo JS Editor!';
+h1.style.color = '#38bdf8';
+document.body.appendChild(h1);</textarea>
+                        <iframe id="jsPreview" class="w-1/2 bg-white"></iframe>
+                    </div>
+                </div>
+            `;
+            el.querySelector('#runJsBtn').onclick = () => {
+                const code = el.querySelector('#jsCode').value;
+                const iframe = el.querySelector('#jsPreview');
+                iframe.srcdoc = `<script>${code}<\/script>`;
+            };
+        }
+
+        function renderJsConsoleApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 font-mono text-xs">
+                    <div class="p-2 bg-slate-900 border-b border-slate-800 text-cyan-400 font-bold">🛠️ CONSOLE JS & INSPECTOR ELEMENTO</div>
+                    <div id="consoleLogs" class="flex-1 p-3 overflow-y-auto space-y-1 text-slate-300">
+                        <div class="text-slate-500">// Quinzuo DevTools Console inicializado. Digite comandos abaixo:</div>
+                    </div>
+                    <div class="p-2 bg-slate-900 border-t border-slate-800 flex items-center gap-2">
+                        <span class="text-emerald-400 font-bold">&gt;</span>
+                        <input id="consoleInput" type="text" class="flex-1 bg-transparent text-slate-100 outline-none" placeholder="eval(...) ou document.body">
+                    </div>
+                </div>
+            `;
+            const logs = el.querySelector('#consoleLogs');
+            const input = el.querySelector('#consoleInput');
+
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter') {
+                    const cmd = input.value;
+                    input.value = '';
+                    const line = document.createElement('div');
+                    line.innerHTML = `<span class="text-emerald-400">&gt; ${cmd}</span>`;
+                    logs.appendChild(line);
+
+                    try {
+                        const res = eval(cmd);
+                        const resLine = document.createElement('div');
+                        resLine.className = 'text-cyan-300 pl-4';
+                        resLine.textContent = String(res);
+                        logs.appendChild(resLine);
+                    } catch(err) {
+                        const errLine = document.createElement('div');
+                        errLine.className = 'text-red-400 pl-4';
+                        errLine.textContent = err.message;
+                        logs.appendChild(errLine);
+                    }
+                    logs.scrollTop = logs.scrollHeight;
+                }
+            };
+        }
+
+        function renderPaintboxApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-900">
+                    <div class="p-2 bg-slate-800 border-b border-slate-700 flex items-center gap-3">
+                        <input type="color" id="paintColor" value="#38bdf8" class="w-8 h-8 rounded cursor-pointer">
+                        <input type="range" id="paintSize" min="1" max="40" value="5" class="w-24">
+                        <button id="paintClear" class="px-3 py-1 bg-red-600 text-white text-xs font-semibold rounded hover:bg-red-500">Limpar</button>
+                    </div>
+                    <canvas id="paintCanvas" class="flex-1 bg-white cursor-crosshair"></canvas>
+                </div>
+            `;
+            const canvas = el.querySelector('#paintCanvas');
+            const ctx = canvas.getContext('2d');
+            let drawing = false;
+
+            setTimeout(() => { canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; }, 100);
+
+            canvas.onmousedown = () => drawing = true;
+            canvas.onmouseup = () => { drawing = false; ctx.beginPath(); };
+            canvas.onmousemove = (e) => {
+                if (!drawing) return;
+                const rect = canvas.getBoundingClientRect();
+                ctx.lineWidth = el.querySelector('#paintSize').value;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = el.querySelector('#paintColor').value;
+                ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+            };
+            el.querySelector('#paintClear').onclick = () => ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function renderAnimatorApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 p-4 space-y-3">
+                    <div class="flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <button id="animAddFrame" class="px-3 py-1 bg-violet-600 text-white text-xs font-semibold rounded">➕ Quadro</button>
+                            <button id="animPlay" class="px-3 py-1 bg-emerald-600 text-white text-xs font-semibold rounded">▶️ Play</button>
+                        </div>
+                        <span class="text-xs text-slate-400 font-mono" id="animInfo">Quadros: 0</span>
+                    </div>
+                    <canvas id="animCanvas" class="flex-1 bg-slate-900 border border-slate-800 rounded-xl cursor-crosshair"></canvas>
+                </div>
+            `;
+        }
+
+        function renderPivotApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-950 p-3 space-y-3">
+                    <div class="flex items-center justify-between bg-slate-900 p-2 border border-slate-800 rounded-lg">
+                        <div class="flex items-center gap-2">
+                            <button id="pivotAddFrame" class="px-3 py-1 bg-orange-600 text-white text-xs font-bold rounded hover:bg-orange-500">➕ Add Frame</button>
+                            <button id="pivotPlay" class="px-3 py-1 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-500">▶️ Play Animation</button>
+                        </div>
+                        <span class="text-xs text-orange-400 font-mono font-bold" id="pivotFrameCount">Frames: 0</span>
+                    </div>
+                    <div class="flex-1 bg-white rounded-xl relative overflow-hidden" id="pivotStage">
+                        <svg id="stickMan" class="w-full h-full">
+                            <circle cx="200" cy="120" r="18" fill="#1e293b" />
+                            <line x1="200" y1="138" x2="200" y2="240" stroke="#1e293b" stroke-width="6" />
+                            <line x1="200" y1="160" x2="150" y2="200" stroke="#1e293b" stroke-width="5" />
+                            <line x1="200" y1="160" x2="250" y2="200" stroke="#1e293b" stroke-width="5" />
+                            <line x1="200" y1="240" x2="160" y2="310" stroke="#1e293b" stroke-width="5" />
+                            <line x1="200" y1="240" x2="240" y2="310" stroke="#1e293b" stroke-width="5" />
+                        </svg>
+                    </div>
+                </div>
+            `;
+            let frames = 0;
+            el.querySelector('#pivotAddFrame').onclick = () => {
+                frames++;
+                el.querySelector('#pivotFrameCount').textContent = 'Frames: ' + frames;
+            };
+        }
+
+        function renderHtmlEditorApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-900">
+                    <div class="wysiwyg-toolbar p-2 bg-slate-800 border-b border-slate-700 flex gap-1">
+                        <button onclick="document.execCommand('bold', false, null)"><b>B</b></button>
+                        <button onclick="document.execCommand('italic', false, null)"><i>I</i></button>
+                        <button onclick="document.execCommand('underline', false, null)"><u>U</u></button>
+                    </div>
+                    <div contenteditable="true" class="flex-1 p-6 bg-white text-slate-900 outline-none overflow-y-auto">
+                        <h2>Documento Quinzuo OS</h2>
+                        <p>Edite seu texto rico em HTML aqui...</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderWordpaintApp(el) {
+            el.innerHTML = `
+                <div class="flex flex-col h-full bg-slate-900 p-2 space-y-2">
+                    <div class="text-xs font-bold text-slate-300">WordPaint - Editor Texto & Desenho</div>
+                    <canvas id="wpCanvas" class="h-40 bg-white rounded cursor-crosshair"></canvas>
+                    <textarea class="flex-1 bg-slate-950 text-slate-100 p-3 rounded text-xs font-mono outline-none border border-slate-800" placeholder="Anotações sobre a pintura..."></textarea>
+                </div>
+            `;
+        }
+
+        function renderAccessApp(el) {
+            el.innerHTML = `
+                <div class="p-4 flex flex-col h-full bg-slate-950 text-slate-100 font-mono text-xs">
+                    <div class="flex justify-between items-center bg-slate-900 p-2 rounded border border-slate-800 mb-3">
+                        <span class="font-bold text-cyan-400">🗄️ QUINZUO ACCESS DB</span>
+                        <button id="addDbRow" class="px-2 py-1 bg-cyan-600 text-white rounded font-bold">+ Novo Registro</button>
+                    </div>
+                    <div class="flex-1 overflow-auto border border-slate-800 rounded">
+                        <table class="w-full text-left" id="dbTable">
+                            <thead class="bg-slate-900 text-slate-400 border-b border-slate-800">
+                                <tr><th class="p-2">ID</th><th class="p-2">Nome</th><th class="p-2">Valor</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800">
+                                <tr><td class="p-2">1</td><td class="p-2">Registro Sináptico</td><td class="p-2">5.8</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderExcelApp(el) {
+            let html = '<div class="p-2 h-full bg-slate-950 overflow-auto"><table class="w-full border-collapse text-xs font-mono">';
+            for(let r=0; r<10; r++) {
+                html += '<tr>';
+                for(let c=0; c<6; c++) {
+                    html += `<td contenteditable="true" class="border border-slate-800 p-2 bg-slate-900 text-slate-200 outline-none focus:bg-violet-900/40">C${c}R${r}</td>`;
+                }
+                html += '</tr>';
+            }
+            html += '</table></div>';
+            el.innerHTML = html;
+        }
+
+        function renderSynthApp(el) {
+            el.innerHTML = `
+                <div class="p-6 h-full bg-slate-950 text-slate-100 flex flex-col items-center justify-center space-y-4">
+                    <h3 class="font-bold text-violet-400 text-lg">🎹 QUINZUO AUDIO SYNTH</h3>
+                    <div class="flex gap-2">
+                        <button onclick="playNote(261.63)" class="w-12 h-28 bg-white text-black font-bold rounded-b shadow active:bg-violet-400">C</button>
+                        <button onclick="playNote(293.66)" class="w-12 h-28 bg-white text-black font-bold rounded-b shadow active:bg-violet-400">D</button>
+                        <button onclick="playNote(329.63)" class="w-12 h-28 bg-white text-black font-bold rounded-b shadow active:bg-violet-400">E</button>
+                        <button onclick="playNote(349.23)" class="w-12 h-28 bg-white text-black font-bold rounded-b shadow active:bg-violet-400">F</button>
+                        <button onclick="playNote(392.00)" class="w-12 h-28 bg-white text-black font-bold rounded-b shadow active:bg-violet-400">G</button>
+                    </div>
+                </div>
+            `;
+            window.playNote = (freq) => {
+                const ctx = new AudioContext();
+                const osc = ctx.createOscillator();
+                osc.frequency.value = freq;
+                osc.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + 0.3);
+            };
+        }
+
+        function renderTerminalApp(el) {
+            el.innerHTML = `
+                <div class="p-4 h-full bg-black font-mono text-xs text-emerald-400 space-y-2 flex flex-col">
+                    <div>Quinzuo OS Terminal v5.8 [Córtex Pré-Frontal]</div>
+                    <div>Digite 'help' para comandos.</div>
+                    <div class="flex-1 overflow-y-auto" id="termOut"></div>
+                    <div class="flex items-center gap-2">
+                        <span>quinzuo:~$</span>
+                        <input type="text" id="termIn" class="flex-1 bg-transparent outline-none text-white">
+                    </div>
+                </div>
+            `;
+            const out = el.querySelector('#termOut');
+            const input = el.querySelector('#termIn');
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter') {
+                    const val = input.value; input.value = '';
+                    out.innerHTML += `<div>quinzuo:~$ ${val}</div>`;
+                    if (val === 'help') out.innerHTML += `<div>Comandos: cortex, clear, apps, reboot</div>`;
+                    else if (val === 'cortex') out.innerHTML += `<div>Capacidade Cognitiva: 5.8 | Córtex Pré-Frontal Ativo</div>`;
+                    else if (val === 'clear') out.innerHTML = '';
+                    else if (val === 'reboot') location.reload();
+                }
+            };
+        }
+
+        function startClock() {
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('topClock').textContent = now.toLocaleTimeString('pt-BR');
+            }, 1000);
+        }
+
+        window.onload = async () => {
+            const bar = document.getElementById('bootBar');
+            const log = document.getElementById('bootLog');
+            const logs = [
+                'Iniciando Kernel Cognitivo Quinzuo...',
+                'Mapeando Córtex Pré-Frontal (Capacidade 5.8)...',
+                'Carregando HUD do GTA IV e Dock Giratória...',
+                'Inicializando Suíte Office HTML e Floppy Disk...',
+                'Quinzuo OS Pronto!'
+            ];
+
+            for (let i = 0; i <= 100; i += 20) {
+                bar.style.width = i + '%';
+                log.textContent = logs[Math.min(i / 20, logs.length - 1)];
+                await new Promise(r => setTimeout(r, 120));
+            }
+
+            setTimeout(() => {
+                document.getElementById('bootScreen').classList.add('hidden');
+                Quinzuo.booted = true;
+                setupGtaHudMenu();
+                renderDesktop();
+                renderDock();
+                startClock();
+            }, 300);
+        };
+    </script>
+</body>
+</html>
